@@ -10,35 +10,48 @@ jobs:
     name: Tests + build + browser (e2e)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Official puppeteer image: Chrome + all system libraries preinstalled,
-    # so browser tests run the same here as on a developer machine.
-    container:
-      image: ghcr.io/puppeteer/puppeteer:latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Unit & integration tests (smoke, battles, historical wars, colours, missiles)
+      - name: Unit & integration tests (smoke, battles, historical wars, colour-blind, missiles)
         run: npm test
 
       - name: Production build
         run: npm run build
 
-      - name: Make sure Chrome is available
-        run: npx puppeteer browsers install chrome
+      - name: Install Chrome and its system libraries
+        run: |
+          npx puppeteer browsers install chrome
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libnspr4 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
+            libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 \
+            libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libasound2t64 libatspi2.0-0t64 \
+          || sudo apt-get install -y --no-install-recommends \
+            libnss3 libnspr4 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
+            libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 \
+            libatk1.0-0 libatk-bridge2.0-0 libcups2 libasound2 libatspi2.0-0
 
       - name: Start servers (data API + game)
         env:
-          DATA_STORE: file # no MongoDB in CI: JSON store in .data/ (gitignored)
+          DATA_STORE: file # no MongoDB in CI: JSON store under .data/ (gitignored)
         run: |
           node server/index.js > server.log 2>&1 &
           npx vite --port 5173 > vite.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf http://localhost:4173/api/status > /dev/null && curl -sf http://localhost:5173/ > /dev/null; then
-              echo "servers ready"; break
+              echo "servers ready after ${i}s"
+              break
             fi
             sleep 1
           done
@@ -46,7 +59,7 @@ jobs:
       - name: Browser end-to-end tests (Chromium)
         run: node scripts/e2e.mjs
 
-      - name: Upload logs on failure
+      - name: Upload server logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:

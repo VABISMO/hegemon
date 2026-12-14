@@ -8,7 +8,7 @@ Every country starts with its **real army, real economy, real arsenal and real a
 the clock never stops (1 second = 1 game-day), and the combat model is **validated
 against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (2022–).
 
-![Landing](docs/landing.png)
+![In-game map — real-time world war on real data](docs/gameplay.png)
 
 ## Features
 
@@ -50,7 +50,6 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   cookies. An account is required to play.
 - **Your war survives F5** — the game state and your session are restored on refresh.
 
-![Gameplay](docs/gameplay.png)
 
 ## Quick start
 

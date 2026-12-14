@@ -216,7 +216,7 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                 <div className="stat-block__label">Real resources</div>
               </div>
               <div className="stat-block">
-                <div className="stat-block__num ok">9</div>
+                <div className="stat-block__num ok">13</div>
                 <div className="stat-block__label">Wars simulated</div>
               </div>
               <div className="stat-block">
