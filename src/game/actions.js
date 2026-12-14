@@ -29,8 +29,13 @@ const ACTIONS = {
     isStr(a.from) && isStr(a.to) && a.army && typeof a.army === 'object'
       ? queueMoveFor(s, a.from, a.to, a.army, me)
       : null,
+  // commitment is a PER-UNIT counts object ({inf:5, art:2, …}), not a number
   attack: (s, me, a) =>
-    isStr(a.from) && isStr(a.to) && isAmount(a.commitment)
+    isStr(a.from) &&
+    isStr(a.to) &&
+    a.commitment &&
+    typeof a.commitment === 'object' &&
+    Object.values(a.commitment).every((v) => Number.isFinite(v))
       ? startAttackFor(s, a.from, a.to, a.commitment, me)
       : null,
   abandon: (s, me, a) => (isStr(a.id, 160) ? abandonAttack(s, a.id, me) : null),

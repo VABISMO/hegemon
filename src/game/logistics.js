@@ -96,6 +96,13 @@ export function payCapped(res, cost) {
  * @param {object} src object whose numeric values are added
  * @returns {object} the same `target` object
  */
+/**
+ * Accumulate `src` into `target` IN PLACE (hot-path convention: spend
+ * trackers build on one object instead of allocating copies).
+ * @param {Record<string, number>} target mutated accumulator (returned)
+ * @param {Record<string, number>} src values to add
+ * @returns {Record<string, number>} the same `target` object
+ */
 export function addInto(target, src) {
   for (const [k, v] of Object.entries(src)) target[k] = (target[k] || 0) + v
   return target

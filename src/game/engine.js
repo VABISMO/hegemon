@@ -90,12 +90,23 @@ function pushReport(s, rep) {
   }
 }
 
+/**
+ * Human-readable army summary for logs and reports.
+ * @param {Record<string, number>} army unit counts
+ * @returns {string} `8 inf · 1 art` (or `—` when empty)
+ */
 export function armyStr(army) {
   const short = { inf: 'inf', art: 'art', tank: 'arm', air: 'air', naval: 'nav' }
   const parts = UNIT_KEYS.filter((k) => army[k] > 0).map((k) => `${army[k]} ${short[k]}`)
   return parts.join(' · ') || '—'
 }
 
+/**
+ * Format a fractional game-day as a calendar date (30-day months,
+ * campaign starts 1 Jan 2027).
+ * @param {number} day game-day (fractional days are floored)
+ * @returns {string} e.g. `14 March 2027`
+ */
 export function formatDate(day) {
   const total = Math.floor(day)
   const year = START_DATE.year + Math.floor((START_DATE.month * 30 + total) / 360)
@@ -104,6 +115,11 @@ export function formatDate(day) {
   return `${dom} ${MONTHS[monthIdx]} ${year}`
 }
 
+/**
+ *1-based day number of a (possibly fractional) game-day.
+ * @param {number} day game-day counter
+ * @returns {integer} display day (day0 →1)
+ */
 export function dayOf(day) {
   return Math.floor(day) + 1
 }
@@ -232,6 +248,14 @@ export function humanIdsOf(s) {
   return s.players.filter((p) => !p.isAI).map((p) => p.id)
 }
 
+/**
+ * Upgrade a save written by an older build: backfills naval garrisons,
+ * missile arsenals, battle history, pause holds and refreshes territory
+ * data from the current dataset. Mutates and returns `saved`.
+ * @param {object} saved parsed save (any previous version)
+ * @param {object[]} freshData current country dataset
+ * @returns {object} the same save, brought up to the current schema
+ */
 export function migrateSave(saved, freshData) {
   if (!saved?.territories) return saved
   const fresh = new Map((freshData || []).map((d) => [d.name, d]))
@@ -284,6 +308,14 @@ export function realGarrison(d) {
 // Economy
 // ------------------------------------------------------------
 
+/**
+ * Monthly resource income for one power: territory output × infrastructure
+ * stack, regional bonuses for controlling a whole region, upkeep from
+ * standing armies.
+ * @param {object} s game state
+ * @param {number} playerId power to compute for
+ * @returns {Record<string, number>} per-resource monthly net income
+ */
 export function computeIncome(s, playerId) {
   const out = Object.fromEntries(RESOURCE_KEYS.map((k) => [k, 0]))
   const regionOwned = {}
@@ -334,10 +366,22 @@ export function playerIncome(s, playerId) {
   return s.income[playerId] || computeIncome(s, playerId)
 }
 
+/**
+ * Can a stock cover a cost completely?
+ * @param {Record<string, number>} res resource stock
+ * @param {Record<string, number>} cost required amounts
+ * @returns {boolean} true when every resource suffices
+ */
 export function canAfford(res, cost) {
   return Object.entries(cost).every(([k, v]) => (res[k] || 0) >= v)
 }
 
+/**
+ * Which resources a stock is short on (for disabled-button hints).
+ * @param {Record<string, number>} res resource stock
+ * @param {Record<string, number>} cost required amounts
+ * @returns {string[]} resource keys that are insufficient (may be empty)
+ */
 export function missingResources(res, cost) {
   return Object.entries(cost)
     .filter(([k, v]) => (res[k] || 0) < v)
@@ -376,6 +420,14 @@ function humanId(s) {
   return h ? h.id : -1
 }
 
+/**
+ * Queue a unit for the single human (solo convenience wrapper around
+ * {@link queueRecruitFor}).
+ * @param {object} s game state
+ * @param {string} name territory to train in
+ * @param {UnitKey} unitKey unit type
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueRecruit(s, name, unitKey) {
   return queueRecruitFor(s, name, unitKey, humanId(s))
 }
@@ -412,10 +464,26 @@ export function queueRecruitFor(s, name, unitKey, playerId) {
   return n
 }
 
+/**
+ * Queue a territory upgrade for the single human (solo wrapper around
+ * {@link queueUpgradeFor}).
+ * @param {object} s game state
+ * @param {string} name territory to upgrade
+ * @param {string} upKey upgrade key (`fort` / `dev`)
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueUpgrade(s, name, upKey) {
   return queueUpgradeFor(s, name, upKey, humanId(s))
 }
 
+/**
+ * Queue a fortification/infrastructure upgrade in a territory.
+ * @param {object} s game state
+ * @param {string} name territory (must belong to the player)
+ * @param {string} upKey upgrade key (`fort` / `dev`)
+ * @param {number} playerId owner of the territory
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueUpgradeFor(s, name, upKey, playerId) {
   const t = s.territories[name]
   const up = UPGRADES[upKey]
@@ -438,6 +506,15 @@ export function queueUpgradeFor(s, name, upKey, playerId) {
   return n
 }
 
+/**
+ * March units between owned territories for the single human (solo
+ * wrapper around {@link queueMoveFor}).
+ * @param {object} s game state
+ * @param {string} from origin territory
+ * @param {string} to destination territory
+ * @param {Record<string, number>} army units to send
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueMove(s, from, to, army) {
   return queueMoveFor(s, from, to, army, humanId(s))
 }
@@ -517,10 +594,25 @@ export function queueMoveFor(s, from, to, army, playerId) {
 // Battles
 // ------------------------------------------------------------
 
+/**
+ * Stable id of the battle fought over one route.
+ * @param {string} from attacker origin
+ * @param {string} to contested territory
+ * @returns {string} `from>to`
+ */
 export function battleId(from, to) {
   return `${from}>${to}`
 }
 
+/**
+ * Launch an assault as the single human (solo wrapper around
+ * {@link startAttackFor}).
+ * @param {object} s game state
+ * @param {string} from attacker origin (adjacent, owned)
+ * @param {string} to enemy territory to contest
+ * @param {number} commitment fraction of the garrison to commit (0–1)
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function startAttack(s, from, to, commitment) {
   return startAttackFor(s, from, to, commitment, humanId(s))
 }
@@ -1082,6 +1174,15 @@ function handleElimination(n, playerId) {
 // Market & controls
 // ------------------------------------------------------------
 
+/**
+ * Market trade for the single human (solo wrapper around
+ * {@link tradeFor}); sanctioned nations pay worse prices.
+ * @param {object} s game state
+ * @param {string} resKey resource key
+ * @param {'buy'|'sell'} dir trade direction
+ * @param {number} amount units
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function trade(s, resKey, dir, amount) {
   const p = s.players.find((x) => !x.isAI && !x.eliminated) || s.players[0]
   return tradeFor(s, resKey, dir, amount, p.id)
@@ -1125,6 +1226,15 @@ export function tradeFor(s, resKey, dir, amount, playerId) {
 // Missiles & missile defence (B6)
 // ------------------------------------------------------------
 
+/**
+ * Launch a missile strike as the single human (solo wrapper around
+ * {@link queueMissileFor}).
+ * @param {object} s game state
+ * @param {string} from launch territory (needs arsenal + range)
+ * @param {string} to target territory
+ * @param {string} tier missile tier key
+ * @returns {object} new game state (unchanged if refused)
+ */
 export function queueMissile(s, from, to, tier) {
   return queueMissileFor(s, from, to, tier, humanId(s))
 }
@@ -1185,6 +1295,14 @@ export function queueMissileFor(s, from, to, tier, playerId) {
 // Production — build missiles & air defence like any unit
 // ------------------------------------------------------------
 
+/**
+ * Start missile production as the single human (solo wrapper around
+ * {@link queueMissileBuildFor}).
+ * @param {object} s game state
+ * @param {string} name factory territory
+ * @param {string} tier missile tier key
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueMissileBuild(s, name, tier) {
   return queueMissileBuildFor(s, name, tier, humanId(s))
 }
@@ -1220,6 +1338,13 @@ export function queueMissileBuildFor(s, name, tier, playerId) {
   return n
 }
 
+/**
+ * Start a BMD upgrade as the single human (solo wrapper around
+ * {@link queueBmdBuildFor}).
+ * @param {object} s game state
+ * @param {string} name territory receiving the missile shield
+ * @returns {object} new game state (unchanged if not allowed)
+ */
 export function queueBmdBuild(s, name) {
   return queueBmdBuildFor(s, name, humanId(s))
 }
@@ -1312,6 +1437,13 @@ function resolveMissileImpact(n, o) {
   )
 }
 
+/**
+ * Set the UI-selected territory (pure — safe to share with MP where
+ * each client keeps its own selection locally).
+ * @param {object} s game state
+ * @param {string|null} name territory to select (null clears)
+ * @returns {object} new game state
+ */
 export function select(s, name) {
   return { ...s, selected: name }
 }
@@ -1360,6 +1492,12 @@ export function togglePause(s, by = 'manual', playerId = s.humanId) {
   return setSpeed(s, 1, by, playerId)
 }
 
+/**
+ * Update auto-pause preferences (shared world settings).
+ * @param {object} s game state
+ * @param {Partial<Record<'myBattle'|'underAttack'|'queueDone'|'report'|'autoPass', boolean>>} opts flags to change
+ * @returns {object} new game state
+ */
 export function setAutoPause(s, opts) {
   return { ...s, autoPause: { ...s.autoPause, ...opts } }
 }
@@ -1394,6 +1532,12 @@ export function advanceReport(s, close = false) {
 // AI scheduling
 // ------------------------------------------------------------
 
+/**
+ * AI powers whose decision cycle is due (skipped while paused or after
+ * victory).
+ * @param {object} s game state
+ * @returns {number[]} player ids to run through the AI this tick
+ */
 export function aiDuePlayers(s) {
   if (s.winner !== null || s.clock.speed === 0) return []
   return s.players
@@ -1401,6 +1545,13 @@ export function aiDuePlayers(s) {
     .map((p) => p.id)
 }
 
+/**
+ * Schedule a power's next AI decision cycle.
+ * @param {object} s game state
+ * @param {number} playerId AI power to reschedule
+ * @param {number} day game-day of the next cycle
+ * @returns {object} new game state
+ */
 export function setAiSchedule(s, playerId, day) {
   const n = clone(s)
   n.aiNext[playerId] = day
@@ -1411,6 +1562,11 @@ export function setAiSchedule(s, playerId, day) {
 // Victory & reporting
 // ------------------------------------------------------------
 
+/**
+ * Territories controlled by each power (id → count).
+ * @param {object} s game state
+ * @returns {Record<number, number>} counts keyed by player id (0 included)
+ */
 export function territoryCounts(s) {
   const counts = Object.fromEntries(s.players.map((p) => [p.id, 0]))
   for (const t of Object.values(s.territories)) if (t.owner !== null) counts[t.owner]++

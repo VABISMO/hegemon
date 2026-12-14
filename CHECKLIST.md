@@ -8,17 +8,16 @@ written. Split into: what still has to be **built**, what still has to be
 > Every PR must explain ALL its changes — template in
 > `.github/PULL_REQUEST_TEMPLATE.md`.
 
-## 🚦 Release gates (blocking)
+## 🚦 Release gates (blocking, standing rules)
 
-- [ ] **No push to GitHub until the user has reviewed everything.** All work stays
-      local/branch-only until then (rule set after PR #1).
-- [ ] When review passes: one feature per branch/PR, CI green on each, PR body
-      lists every file changed and why (template), squash-merge only after checks.
+- [x] User review happened (2026-12-14): PR #1 and PR #2 reviewed/authorized →
+      merged. Standing rule now: **one feature per branch/PR, CI green on each,
+      PR body lists every file changed and why (template), merge only after checks.**
 - [ ] Full local suite green (see §Testing below) before any push.
 - [ ] Secrets sweep clean before any push: no tokens, passwords, personal paths,
       `.data/`, `server/db/` (both gitignored) or logs staged.
 
-## A. Multiplayer (B7) — server done, client pending
+## A. Multiplayer (B7) — ✅ DONE (PR #2 merged)
 
 - [x] Engine multi-human: `addHuman`, `humanIdsOf`, `*For` actions, reports
       attributed to any human (suites green after the change)
@@ -41,7 +40,7 @@ written. Split into: what still has to be **built**, what still has to be
       with taken disabled, auth gate, idempotent rejoin
 - [x] **Pause UI**: banner "Paused by X — time resumes when nobody holds it",
       Space = my own hold, speeds release only my holds
-- [x] **MP e2e** `scripts/e2e-mp.mjs` → **20/20** (two browser contexts:
+- [x] **MP e2e** `scripts/e2e-mp.mjs` → **21/21** (two browser contexts:
       create → invite → join → shared tick → cross-client order → shared pause)
 - [x] README multiplayer section
 - [x] Viewer-aware colours (`setViewer`): own seat red, other humans palette
@@ -79,22 +78,18 @@ written. Split into: what still has to be **built**, what still has to be
 - [ ] **`src/game/engine.js` split** (1530 lines → `state.js` helpers + `arsenal.js`
       missiles/production; dependency analysis done: no import cycles — `tick`
       → arsenal → state → nothing)
-- [ ] JSDoc gaps **inside engine.js** (the remaining ~22 exports: `armyStr`,
-      `formatDate`, `dayOf`, `migrateSave`, `computeIncome`, `canAfford`,
-      `missingResources`, `queueRecruit`, `queueUpgrade`(+For), `queueMove`,
-      `battleId`, `startAttack`, `trade`, `queueMissile*`, `queueBmdBuild`,
-      `select`, `setAutoPause`, `aiDuePlayers`, `setAiSchedule`,
-      `territoryCounts`) — other files done (19 added by sweep)
-- [ ] `src/game/geo.js` — inverted JSDoc above `isLandlocked` (asks "coastline?")
-- [ ] `src/game/units.js` — `isEmptyArmy` JSDoc param name ≠ signature
-- [ ] `server/auth.js` — rate-limit `attempts.clear()` wipes the whole map at
-      5000 keys (brief global reset); prune stale keys instead
-- [ ] `server/auth.js` — timing dummy `verifyPassword` hardcodes scrypt params:
-      derive it from the real hash format so it can't drift
-- [ ] **Spanish log messages → English** (`server/sync.js`: "sin correspondencia
-      WB", "países", "base inicial cargada"; check `server/store.js` callers)
-- [ ] `src/game/logistics.js` — `addInto` mutates vs siblings returning copies:
-      pick one convention and document it in the JSDoc
+- [x] JSDoc gaps **inside engine.js** — all22 written in house style
+      (engine now has JSDoc on every export;19 more in other files by sweep)
+- [x] `src/game/geo.js` — inverted JSDoc above `isLandlocked` (fixed: asks landlocked)
+- [x] `src/game/units.js` — `isEmptyArmy` JSDoc param name ≠ signature (fixed)
+- [x] `server/auth.js` — rate-limit prunes expired keys (then oldest) instead
+      of a global clear that briefly lifted every limit
+- [x] `server/auth.js` — timing dummy hash derived from `SALT_ROUNDS` (cannot
+      drift from `hashPassword`'s format)
+- [x] **Spanish log messages → English** (4 messages in `server/sync.js` fixed;
+      `server/store.js` audited — no Spanish callers remain)
+- [x] `src/game/logistics.js` — `addInto` convention documented (in-place
+      accumulator on purpose, JSDoc states it)
 
 ## D. Testing — run before ANY push
 
@@ -105,8 +100,9 @@ Local suite (all must pass, exact expected results):
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `62 passed, 0 failed`
 - [ ] `node scripts/multiplayer-tests.mjs` → `43 passed, 0 failed` (grows with B8)
-- [ ] `node scripts/e2e.mjs` → `36 passed, 0 failed`, **zero console errors**
-      (+ new MP e2e section once built)
+- [ ] `node scripts/e2e.mjs` → `37 passed, 0 failed`, **zero console errors**
+- [ ] `node scripts/e2e-mp.mjs` → `21 passed, 0 failed`, zero console errors
+      (both e2e suites self-clean their test accounts)
 - [ ] `npm run build` → clean (then re-check `dist/`: no `console.log`,
       no `debugger`)
 - [ ] Dev console sweep: landing + full game session + every panel/dialog →
@@ -126,22 +122,27 @@ Local suite (all must pass, exact expected results):
       popups); only for seated players; messages persisted with the room;
       polished: slide-in panel, unread badge, "X is typing…", auto-scroll,
       usable while paused, collapses to an icon on small screens
-- [ ] **Home redesign — "Apple/shadcn grade"** (spec: BACKLOG B10) — the
-      current landing looks dated: full visual rebuild with modern
-      typography/spacing, hero carousel/slider with animated SVG scenes,
-      per-section SVG backgrounds, card system, smooth scroll-reveal, tasteful
-      dark command aesthetic. Content stays: stats, how-it-works, features,
-      SP form, MP lobby. Verify: console clean, e2e selectors updated, contrast
-      still AA, screenshots refreshed
-- [ ] **Home flow: pick entry first** — the landing offers **Single player /
-      Multiplayer** as the FIRST choice, then shows only the matching form
-- [ ] **Game mode selection** (B8 UI): Conquest with a **configurable victory
-      %** (slider, default 50, stored in the game state, shown in the HUD) vs
-      **Battle** (two sides + the force-balancing editor from the B8 spec)
-- [ ] **Home rankings section** (BACKLOG B11) — tabs **Top players /
-      Top countries / Matches**; leaderboards aggregated server-side from
-      stored games; match cards open a detail sheet (participants, winner,
-      duration, battles fought); public endpoint, tasteful empty states
+- [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
+      with rotating globe, feature carousel with SVG scenes, illustrated &
+      clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion
+      aware), footer, no horizontal scroll (global guard). Console clean, e2e
+      selectors updated, contrast suite green. Screenshots: pending in §D
+- [x] **Home flow: pick entry first** — section 03 asks Single player /
+      Multiplayer first, then shows only the matching form
+- [ ] **Game mode selection** (B8 UI + B8a): Conquest with a **configurable
+      victory %** (slider, default 50, stored in the game state, shown in the
+      HUD) vs **Battle** (two sides + the force-balancing editor from B8) —
+      see §B for the full breakdown
+- [x] **Home rankings section** (B11) — `GET /api/rankings` + Top players /
+      Top countries / Matches tabs, medal ranks, win-rate bars, match detail
+      sheets, top-10 + empty state, varied palette dots
+- [x] **Open games polish** — search box (game/host), scrollable list,
+      presence filter: games with nobody connected disappear from the lobby
+      (fresh-grace60s, connected-window15s; invite links always work)
+- [x] **Attack regression fixed** — `commitment` is a per-unit counts object;
+      the action layer validated it as a number → silent400 → attacks did
+      nothing (MP and solo). Regression tests added (attack + abandon + hold
+      cleanup) → multiplayer-tests46/46
 - [ ] **In-game panel (match UI) redesign** — deferred: once the home is
       redone, decide whether to restyle the sidebar/topbar panels
 

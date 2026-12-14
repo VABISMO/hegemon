@@ -87,9 +87,9 @@ const LANDLOCKED = new Set([
 ])
 
 /**
- * Does this country have a coastline? (fleets only matter there)
+ * Is this country landlocked? (fleets cannot reach it at all)
  * @param {string} name country name
- * @returns {boolean}
+ * @returns {boolean} true when the country has no coastline
  */
 export function isLandlocked(name) {
   return LANDLOCKED.has(name)

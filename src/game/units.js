@@ -127,7 +127,8 @@ export function subArmy(a, b) {
 }
 
 /**
- * @param {Record<string, number>|null|undefined} army
+ * Does an army contain zero units of every type?
+ * @param {Record<string, number>|null|undefined} a army (or nullish)
  * @returns {boolean} true when the army has no units
  */
 export function isEmptyArmy(a) {
