@@ -48,7 +48,6 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   fisheries, water, military) into **MongoDB**, falling back to a bundled snapshot offline.
 - **Accounts** — email/password (scrypt-hashed) or Google Sign-In; sessions are HttpOnly
   cookies. An account is required to play.
-- **Your war survives F5** — the game state and your session are restored on refresh.
 
 
 ## Quick start
@@ -143,7 +142,7 @@ predicted duration lands within ±2.5× of history:
 | Fall of Constantinople (1453) | 53 d | 28 d | 0.53× |
 | Battle of Verdun (1916) | 300 d | 400 d | 1.33× |
 
-- `test:smoke` — 4000 simulated days with175 nations: income accrual, exact costs,
+- `test:smoke` — 4000 simulated days with 175 nations: income accrual, exact costs,
   training capacity, victory detection, invariants.
 - `test:battles` —64 semantic assertions: supremacy, home advantage, focus fire, break rule,
   durations, estimate monotonicity, auto-commit, logistics, nuclear deterrence, reinforce
