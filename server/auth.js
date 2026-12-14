@@ -70,7 +70,21 @@ function rateLimit(ip, id) {
   }
   entry.count++
   attempts.set(key, entry)
-  if (attempts.size > 5000) attempts.clear()
+  // keep the map bounded WITHOUT a global reset (a full clear would
+  // briefly lift every rate limit at once): drop expired entries first,
+  // then the oldest fresh ones if the flood continues
+  if (attempts.size > 5000) {
+    for (const [k, v] of attempts) {
+      if (now - v.start > WINDOW_MS) attempts.delete(k)
+    }
+    if (attempts.size > 5000) {
+      let excess = attempts.size - 3750
+      for (const k of attempts.keys()) {
+        if (excess-- <= 0) break
+        attempts.delete(k)
+      }
+    }
+  }
   return entry.count <= MAX_ATTEMPTS
 }
 
@@ -247,7 +261,11 @@ async function login(req, res, body, ip) {
 
   const user = await findUserBy('email', email)
   // constant-shape response: never reveal whether the account exists
-  const ok = user ? await verifyPassword(password, user.passwordHash) : await verifyPassword(password, 'scrypt$16384$00000000000000000000000000000000$' + '00'.repeat(64))
+  // unknown accounts still pay the full scrypt cost (no user enumeration
+  // via timing) — the dummy hash is DERIVED from the real parameters so
+  // it can never drift away from hashPassword's format
+  const dummy = `scrypt$${SALT_ROUNDS}$${'0'.repeat(32)}$${'00'.repeat(64)}`
+  const ok = user ? await verifyPassword(password, user.passwordHash) : await verifyPassword(password, dummy)
   if (!user || !ok) return send(res, 401, { error: 'Invalid email or password.' })
 
   user.lastLoginAt = new Date().toISOString()

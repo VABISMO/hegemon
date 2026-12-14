@@ -204,6 +204,27 @@ try {
   const frOrder = r.json.state.orders.find((o) => o.kind === 'recruit' && o.territory === 'France')
   ok(r.status === 200 && !frOrder && typeof r.json.rev === 'number', 'B cannot recruit in A France (impersonation refused)')
 
+  // attack: commitment is a per-unit COUNTS object (regression: a number
+  // validation here silently 400'd and attacks did nothing)
+  const commitObj = { inf: 1, art: 0, tank: 0, air: 0, naval: 0 }
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'attack', from: bCountry, to: 'France', commitment: commitObj } },
+    profile: 'B',
+  })
+  const battle = r.status === 200 ? Object.values(r.json.state.battles).find((b) => b.state === 'active') : null
+  ok(r.status === 200 && battle && battle.attacker === bId, 'B attacks France (object commitment accepted, battle starts)')
+  if (battle) {
+    r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'abandon', id: `${battle.from}>${battle.to}` } }, profile: 'B' })
+    const gone = !Object.values(r.json.state.battles).some((b) => b.state === 'active')
+    ok(gone, 'attacker can withdraw the assault (abandon works)')
+
+    // the assault triggered A's auto-pause (attack/report holds) — clear
+    // them so the shared-pause assertions below start from a running world
+    await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'advanceReport', close: true } }, profile: 'A' })
+    const cleaned = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'A' })
+    ok(cleaned.json.state.clock.speed === 1 && cleaned.json.state.clock.holds.length === 0, 'auto-pause from the assault released (world running again)')
+  }
+
   r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'drop-tables' } }, profile: 'B' })
   ok(r.status === 400, 'unknown action type rejected')
 

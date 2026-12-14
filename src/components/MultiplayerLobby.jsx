@@ -53,6 +53,7 @@ const LOBBY_ART = (
 
 export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
   const [games, setGames] = useState(null) // null = loading
+  const [query, setQuery] = useState('')
   const [form, setForm] = useState({ name: '', isPublic: true, difficulty: 'normal', country: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -101,6 +102,14 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
   }
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
+
+  // client-side filter over the (max 50) lobby entries
+  const q = query.trim().toLowerCase()
+  const filtered = !q
+    ? games || []
+    : (games || []).filter(
+        (g) => g.name.toLowerCase().includes(q) || String(g.host).toLowerCase().includes(q)
+      )
 
   return (
     <>
@@ -222,6 +231,18 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
             </button>
           </div>
 
+          <div className="lobby-search">
+            <Icon name="eye" size={14} />
+            <input
+              type="search"
+              className="input"
+              placeholder="Search by game or host…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search open games"
+            />
+          </div>
+
           {games === null ? (
             <span className="small muted">Loading the lobby…</span>
           ) : games.length === 0 ? (
@@ -236,8 +257,8 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
               <span>Create the first one — your invite link works even for private games.</span>
             </div>
           ) : (
-            <div className="row" style={{ flexDirection: 'column', gap: 8 }}>
-              {games.map((g) => (
+            <div className="lobby-list">
+              {filtered.map((g) => (
                 <div className="player-row" key={g.token}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</b>
@@ -258,8 +279,16 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
                   </button>
                 </div>
               ))}
+              {filtered.length === 0 && (
+                <div className="small muted" style={{ textAlign: 'center', padding: '14px 0' }}>
+                  No games match “{query}”.
+                </div>
+              )}
             </div>
           )}
+          <div className="form-hint" style={{ padding: '8px 16px 14px' }}>
+            Only games with someone connected are listed — invite links work anytime.
+          </div>
         </section>
       </div>
 

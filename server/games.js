@@ -28,6 +28,8 @@ const TICK_MS = 250 // server tick (4 logic steps per real second)
 const SAVE_MS = 5000 // throttle persistence for background ticks
 const MAX_STATE_BYTES = 8 * 1024 * 1024 // refuse absurd/corrupt loads
 const ACTION_LIMIT = 90 // actions per minute per player+room
+const CONNECTED_MS = 15000 // a seat polling state counts as connected
+const FRESH_MS = 60000 // brand-new games list before the host's first poll
 
 /** @type {null | Record<string, any>} */
 let engine = null
@@ -108,6 +110,7 @@ function roomFromDoc(doc) {
     lastTickAt: Date.now(),
     lastSavedAt: Date.now(),
     dirty: false,
+    seen: new Map(), // userId → last in-game activity (lobby presence)
   }
 }
 
@@ -175,6 +178,7 @@ export async function createMultiGame(opts, user) {
     lastTickAt: Date.now(),
     lastSavedAt: Date.now(),
     dirty: true,
+    seen: new Map(),
   }
   rooms.set(token, room)
   await persist(room)
@@ -218,10 +222,19 @@ export async function joinMultiGame(token, user, country) {
  */
 export async function listPublicGames() {
   const docs = await allGames()
+  const now = Date.now()
   const seen = new Set()
   const out = []
   for (const doc of docs) {
     if (!doc?.isPublic) continue
+    // hide games nobody is connected to (invite links still work — they
+    // reappear the moment someone opens them); brand-new games get a
+    // grace window before the host's first state poll lands
+    const room = rooms.get(doc.token)
+    const fresh = now - Date.parse(doc.createdAt || '') < FRESH_MS
+    const present =
+      !!room && room.meta.players.some((p) => now - (room.seen.get(p.userId) || 0) < CONNECTED_MS)
+    if (!fresh && !present) continue
     seen.add(doc.token)
     out.push({
       token: doc.token,
@@ -234,9 +247,10 @@ export async function listPublicGames() {
       createdAt: doc.createdAt || null,
     })
   }
-  // rooms not yet flushed (persist is async) still show up
+  // rooms not yet flushed (persist is async) still show up (same rule)
   for (const room of rooms.values()) {
-    if (room.meta.isPublic && !seen.has(room.token)) out.push(projectMeta(room))
+    const present = room.meta.players.some((p) => now - (room.seen.get(p.userId) || 0) < CONNECTED_MS)
+    if (room.meta.isPublic && !seen.has(room.token) && present) out.push(projectMeta(room))
   }
   out.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
   return out.slice(0, 50)
@@ -296,6 +310,7 @@ export async function stateFor(token, user, sinceRev) {
   const room = await getRoom(token)
   if (!room) throw notFound('Game not found.')
   if (!seatOf(room, user.id)) throw forbidden('Join the game first.')
+  room.seen.set(user.id, Date.now()) // presence: this seat is connected
   if (Number(sinceRev) === room.rev) return { rev: room.rev }
   return { rev: room.rev, state: room.state }
 }
@@ -315,6 +330,7 @@ export async function act(token, user, action) {
   if (!room) throw notFound('Game not found.')
   const playerId = playerIdOf(room, user.id)
   if (playerId === null) throw forbidden('Join the game first.')
+  room.seen.set(user.id, Date.now()) // presence: this seat is connected
 
   // per-player action rate limit (rolling minute)
   const key = `${token}:${user.id}`

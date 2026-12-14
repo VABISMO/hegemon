@@ -120,7 +120,7 @@ export async function syncWorldBank(countries, log) {
     if (iso) isoByOurName[c.name] = iso
     else unmatched.push(c.name)
   }
-  if (unmatched.length) log.push(`sin correspondencia WB: ${unmatched.length} territorios (se mantienen datos curados)`)
+  if (unmatched.length) log.push(`no World Bank match: ${unmatched.length} territories (curated data kept)`)
 
   const isoToOur = Object.fromEntries(Object.entries(isoByOurName).map(([our, iso]) => [iso, our]))
   const isos = Object.keys(isoToOur)
@@ -156,7 +156,7 @@ export async function syncWorldBank(countries, log) {
       }
       await new Promise((r) => setTimeout(r, 150)) // be polite to the API
     }
-    log.push(`World Bank ${ind.code}: ${Object.keys(updates).filter((k) => updates[k][ind.field]).length} países`)
+    log.push(`World Bank ${ind.code}: ${Object.keys(updates).filter((k) => updates[k][ind.field]).length} countries`)
   }
 
   // 4. merge into documents
@@ -202,7 +202,7 @@ export async function runSync({ verbose = true } = {}) {
   if (!countries.length) {
     countries = SNAPSHOT.map((c) => ({ ...c }))
     await upsertCountries(countries)
-    log.push(`base inicial cargada: ${countries.length} territorios (snapshot curado)`)
+    log.push(`seed data loaded: ${countries.length} territories (curated snapshot)`)
   }
 
   let liveOk = false
@@ -210,7 +210,7 @@ export async function runSync({ verbose = true } = {}) {
     const docs = await syncWorldBank(countries, log)
     await upsertCountries(docs)
     liveOk = true
-    log.push(`datos vivos fusionados: ${docs.length} territorios actualizados`)
+    log.push(`live data merged: ${docs.length} territories updated`)
   } catch (e) {
     log.push(`WARN: sincronización WB falló (${e.message}) — se conservan valores previos`)
   }
