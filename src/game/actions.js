@@ -1,0 +1,79 @@
+// ============================================================
+// Multiplayer action layer — the ONLY way a client may mutate
+// a server-hosted game. Every action is whitelisted, type-checked
+// and applied with the acting player's id, so one player can never
+// act as another (the *For engine functions enforce ownership).
+//
+// applyAction(state, playerId, action) → { state, error? }
+//   error === undefined  → action applied (state may be unchanged
+//                          when the engine refuses it)
+//   error === 'unknown'  → action not whitelisted
+//   error === 'bad-args' → malformed payload
+// ============================================================
+import {
+  queueRecruitFor, queueUpgradeFor, queueMoveFor, startAttackFor,
+  abandonAttack, withdrawDefense, queueMissileFor,
+  queueMissileBuildFor, queueBmdBuildFor, tradeFor,
+  advanceReport, setAutoPause, setSpeed, togglePause,
+} from './engine.js'
+
+const isStr = (v, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max
+const isId = (v) => Number.isInteger(v) && v >= 0 && v < 1e6
+const isAmount = (v) => Number.isFinite(v) && v > 0 && v <= 1e9
+
+/** @returns {Record<string, (s, playerId, a) => object>} whitelist */
+const ACTIONS = {
+  recruit: (s, me, a) => (isStr(a.name) && isStr(a.unit, 16) ? queueRecruitFor(s, a.name, a.unit, me) : null),
+  upgrade: (s, me, a) => (isStr(a.name) && isStr(a.up, 16) ? queueUpgradeFor(s, a.name, a.up, me) : null),
+  move: (s, me, a) =>
+    isStr(a.from) && isStr(a.to) && a.army && typeof a.army === 'object'
+      ? queueMoveFor(s, a.from, a.to, a.army, me)
+      : null,
+  attack: (s, me, a) =>
+    isStr(a.from) && isStr(a.to) && isAmount(a.commitment)
+      ? startAttackFor(s, a.from, a.to, a.commitment, me)
+      : null,
+  abandon: (s, me, a) => (isStr(a.id, 160) ? abandonAttack(s, a.id, me) : null),
+  withdraw: (s, me, a) => (isStr(a.id, 160) && isStr(a.to) ? withdrawDefense(s, a.id, a.to, me) : null),
+  missile: (s, me, a) =>
+    isStr(a.from) && isStr(a.to) && isStr(a.tier, 16) ? queueMissileFor(s, a.from, a.to, a.tier, me) : null,
+  missileBuild: (s, me, a) => (isStr(a.name) && isStr(a.tier, 16) ? queueMissileBuildFor(s, a.name, a.tier, me) : null),
+  bmdBuild: (s, me, a) => (isStr(a.name) ? queueBmdBuildFor(s, a.name, me) : null),
+  trade: (s, me, a) =>
+    isStr(a.res, 16) && (a.dir === 'buy' || a.dir === 'sell') && isAmount(a.amount)
+      ? tradeFor(s, a.res, a.dir, a.amount, me)
+      : null,
+  // report queue is shared: whoever dismisses pops the front entry
+  advanceReport: (s, _me, a) => advanceReport(s, !!a.close),
+  // auto-pause settings are a shared world setting (v1)
+  setAutoPause: (s, _me, a) => (a.opts && typeof a.opts === 'object' ? setAutoPause(s, a.opts) : null),
+  // shared pause: each player holds/releases their own pause
+  pause: (s, me) => setSpeed(s, 0, 'manual', me),
+  resume: (s, me) => setSpeed(s, 1, 'manual', me),
+  toggle: (s, me) => togglePause(s, 'manual', me),
+  speed: (s, me, a) => (Number.isInteger(a.speed) && a.speed >= 1 && a.speed <= 3 ? setSpeed(s, a.speed, 'manual', me) : null),
+}
+
+/**
+ * Apply one client action for `playerId`.
+ * @param {object} s current game state
+ * @param {number} playerId acting player id
+ * @param {{type: string} & object} action
+ * @returns {{state: object, error?: 'unknown'|'bad-args'}}
+ */
+export function applyAction(s, playerId, action) {
+  if (!action || typeof action !== 'object' || !isStr(action.type, 32)) return { state: s, error: 'bad-args' }
+  const fn = ACTIONS[action.type]
+  if (!fn) return { state: s, error: 'unknown' }
+  let next
+  try {
+    next = fn(s, playerId, action)
+  } catch {
+    return { state: s, error: 'bad-args' }
+  }
+  if (!next) return { state: s, error: 'bad-args' }
+  return { state: next }
+}
+
+/** Names of every supported action (for docs/tests). */
+export const ACTION_TYPES = Object.keys(ACTIONS)

@@ -19,7 +19,8 @@ import { basesIn } from '../game/bases.js'
 const NEUTRAL_FILL = '#2a3348'
 
 // ---- data layers for the intelligence choropleth ----
-export const LAYERS = [
+// module-local (not exported: an export here would break Fast Refresh)
+const LAYERS = [
   { key: 'owner', label: 'Ownership' },
   { key: 'military', label: '⚔ Military power', get: (t) => milPower(t.data) },
   ...RESOURCE_KEYS.map((k) => {
@@ -104,21 +105,28 @@ function classFor(game, name, ui) {
 // ------------------------------------------------------------
 // Chronometer over the map: date + day ring + speed controls
 // ------------------------------------------------------------
-function Chrono({ game, dispatch }) {
-  const { day, speed, pausedBy } = game.clock
+function Chrono({ game, dispatch, multi }) {
+  const { day, speed, pausedBy, holds = [] } = game.clock
   const dayFrac = day - Math.floor(day)
   const R = 24
   const C = 2 * Math.PI * R
 
-  const reason = {
-    manual: 'Paused — press SPACE to resume',
-    battle: 'Auto-paused: battle started',
-    attack: 'Auto-paused: you are under attack',
-    queue: 'Auto-paused: order completed',
-    report: 'Battle report — time paused for you',
-    tutorial: 'Guided tour — time is paused',
-    victory: 'The world has been decided',
-  }[pausedBy]
+  // multiplayer: the pause is shared — say WHO is holding it (deduped,
+  // players can hold for different reasons at once)
+  const holders = multi
+    ? [...new Set(holds.map((h) => game.players[h.by]?.name).filter(Boolean))]
+    : []
+  const reason = holders.length
+    ? `Paused by ${holders.join(', ')} — time resumes when nobody holds it`
+    : {
+        manual: 'Paused — press SPACE to resume',
+        battle: 'Auto-paused: battle started',
+        attack: 'Auto-paused: you are under attack',
+        queue: 'Auto-paused: order completed',
+        report: 'Battle report — time paused for you',
+        tutorial: 'Guided tour — time is paused',
+        victory: 'The world has been decided',
+      }[pausedBy]
 
   return (
     <>
@@ -151,8 +159,8 @@ function Chrono({ game, dispatch }) {
           <div className="chrono__speeds">
             <button
               className={`speed-btn ${speed === 0 ? 'speed-btn--paused' : ''}`}
-              onClick={() => dispatch((g) => (g.clock.speed === 0 ? { ...g, clock: { ...g.clock, speed: 1, pausedBy: null } } : { ...g, clock: { ...g.clock, speed: 0, pausedBy: 'manual' } }))}
-              title="Pause / resume (Space)"
+              onClick={() => dispatch({ type: 'toggle' })}
+              title="Pause / resume (Space) — in multiplayer each player holds their own pause"
             >
               <Icon name={speed === 0 ? 'play' : 'pause'} size={12} />
             </button>
@@ -160,7 +168,7 @@ function Chrono({ game, dispatch }) {
               <button
                 key={sp}
                 className={`speed-btn ${speed === sp ? 'speed-btn--active' : ''}`}
-                onClick={() => dispatch((g) => ({ ...g, clock: { ...g.clock, speed: sp, pausedBy: null } }))}
+                onClick={() => dispatch({ type: 'speed', speed: sp })}
               >
                 {SPEEDS[sp].label}
               </button>
@@ -173,9 +181,9 @@ function Chrono({ game, dispatch }) {
         <div
           className="paused-banner"
           role="status"
-          onClick={() => dispatch((g) => ({ ...g, clock: { ...g.clock, speed: 1, pausedBy: null } }))}
+          onClick={() => dispatch({ type: 'speed', speed: 1 })}
           style={{ cursor: 'pointer' }}
-          title="Click to resume"
+          title={multi ? 'Release your pause hold' : 'Click to resume'}
         >
           <Icon name="pauseRing" size={14} /> {reason}
         </div>
@@ -186,7 +194,7 @@ function Chrono({ game, dispatch }) {
 // ------------------------------------------------------------
 // Map
 // ------------------------------------------------------------
-export default function WorldMap({ game, human, ui, setUi, dispatch }) {
+export default function WorldMap({ game, human, ui, setUi, dispatch, multi }) {
   const wrapRef = useRef(null)
   const svgRef = useRef(null)
   const zoomRef = useRef(null)
@@ -231,7 +239,7 @@ export default function WorldMap({ game, human, ui, setUi, dispatch }) {
   const onPick = useCallback(
     (name) => {
       if (UNPLAYABLE.has(name)) return
-      dispatch((g) => ({ ...g, selected: g.selected === name ? null : name }))
+      dispatch({ type: 'select', name: game.selected === name ? null : name })
       setUi((u) => ({ ...u, tab: 'territory' }))
     },
     [dispatch, setUi]
@@ -591,7 +599,7 @@ export default function WorldMap({ game, human, ui, setUi, dispatch }) {
         </div>
       )}
 
-      <Chrono game={game} dispatch={dispatch} />
+      <Chrono game={game} dispatch={dispatch} multi={multi} />
 
       {/* data layer selector (intelligence view) */}
       <div className="map-overlay layer-ctrl">

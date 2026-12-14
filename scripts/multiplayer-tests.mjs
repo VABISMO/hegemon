@@ -1,0 +1,283 @@
+// ============================================================
+// Multiplayer test suite — spawns a real isolated server
+// (file store in a temp dir, port 4199) and exercises the whole
+// multiplayer contract over HTTP:
+//
+//   lobby · create · invite · join/country-pick · seat idempotency
+//   state polling (rev) · whitelisted actions · impersonation guard
+//   shared pause holds · CSRF · auth · rate limit · server-side tick
+//
+// Run: node scripts/multiplayer-tests.mjs
+// ============================================================
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const PORT = Number(process.env.MP_TEST_PORT) || 4199
+const BASE = `http://127.0.0.1:${PORT}`
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hegemon-mp-'))
+
+let pass = 0
+let fail = 0
+const failures = []
+function ok(cond, label) {
+  if (cond) {
+    pass += 1
+    console.log(`  ✓ ${label}`)
+  } else {
+    fail += 1
+    failures.push(label)
+    console.log(`  ✗ ${label}`)
+  }
+}
+
+// ---- tiny HTTP client with cookie jar + CSRF header ----
+const jar = new Map() // profile → cookie header
+function cookiesFor(profile) {
+  return jar.get(profile) || ''
+}
+function storeCookies(profile, res) {
+  const set = res.headers.getSetCookie ? res.headers.getSetCookie() : []
+  const merged = jar.get(profile) ? jar.get(profile).split('; ').filter(Boolean) : []
+  for (const c of set) {
+    const pair = c.split(';')[0]
+    const name = pair.split('=')[0]
+    const kept = merged.filter((m) => m.split('=')[0] !== name)
+    merged.length = 0
+    merged.push(...kept, pair)
+  }
+  jar.set(profile, merged.join('; '))
+}
+async function api(method, url, { body, profile, csrf = true } = {}) {
+  const headers = { accept: 'application/json' }
+  if (profile) headers.cookie = cookiesFor(profile)
+  if (csrf) headers['x-requested-with'] = 'hegemon'
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const res = await fetch(BASE + url, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (profile) storeCookies(profile, res)
+  let json = null
+  try {
+    json = await res.json()
+  } catch {
+    /* empty body */
+  }
+  return { status: res.status, json }
+}
+
+// ---- server lifecycle ----
+const server = spawn(process.execPath, ['server/index.js'], {
+  cwd: ROOT,
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    DATA_STORE: 'file',
+    DATA_DIR,
+    MONGODB_URI: 'mongodb://127.0.0.1:1/none', // unreachable on purpose
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
+let serverLog = ''
+server.stdout.on('data', (d) => (serverLog += d))
+server.stderr.on('data', (d) => (serverLog += d))
+
+async function waitForServer(timeoutMs = 20000) {
+  const t0 = Date.now()
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const r = await fetch(`${BASE}/api/status`)
+      if (r.ok) return true
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error(`server did not start:\n${serverLog}`)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// ============================================================
+try {
+  await waitForServer()
+  const stamp = Date.now()
+
+  // ---------- lobby & auth ----------
+  console.log('\n— lobby & auth —')
+  let r = await api('GET', '/api/games')
+  ok(r.status === 200 && Array.isArray(r.json.games), 'public lobby is readable without auth')
+  ok(r.json.games.length === 0, 'lobby starts empty')
+
+  r = await api('POST', '/api/games', { body: { name: 'x', public: true, country: 'France' } })
+  ok(r.status === 401, 'creating a game requires sign-in')
+
+  r = await api('POST', '/api/auth/register', {
+    body: { email: `alice+${stamp}@t.local`, password: 'AlicePass!2026', name: 'Alice' },
+    profile: 'A',
+  })
+  ok(r.status === 201 && r.json.user?.name === 'Alice', 'user A registers')
+  r = await api('POST', '/api/auth/register', {
+    body: { email: `bob+${stamp}@t.local`, password: 'BobPass!2026x', name: 'Bob' },
+    profile: 'B',
+  })
+  ok(r.status === 201, 'user B registers')
+  r = await api('POST', '/api/auth/register', {
+    body: { email: `carol+${stamp}@t.local`, password: 'CarolPass!2026', name: 'Carol' },
+    profile: 'C',
+  })
+  ok(r.status === 201, 'user C registers (observer)')
+
+  // ---------- create & list ----------
+  console.log('\n— create & invite —')
+  r = await api('POST', '/api/games', {
+    body: { name: 'Test War', public: true, difficulty: 'easy', country: 'France' },
+    profile: 'A',
+  })
+  ok(r.status === 201 && typeof r.json.token === 'string' && r.json.token.length >= 8, 'A creates a public game → invite token')
+  ok(r.json.state.players[r.json.playerId]?.difficulty === 'easy', 'difficulty reaches the engine')
+  const token = r.json.token
+  ok(r.json.playerId === r.json.state.humanId, 'host seat is the engine human id')
+  ok(r.json.state.players[r.json.playerId]?.name === 'France', 'host controls France')
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'Secret War', public: false, difficulty: 'normal', country: 'Japan' },
+    profile: 'A',
+  })
+  ok(r.status === 201, 'A creates a private game too')
+  const privToken = r.json.token
+
+  r = await api('GET', '/api/games')
+  ok(r.json.games.length === 1, 'only the PUBLIC game is listed')
+  ok(r.json.games[0].name === 'Test War' && r.json.games[0].players === 1, 'listed with name and player count')
+
+  r = await api('GET', `/api/games/${privToken}`)
+  ok(r.status === 200 && r.json.isPublic === false, 'private game is reachable through its link')
+
+  // ---------- join & country pick ----------
+  console.log('\n— join & country pick —')
+  r = await api('GET', `/api/games/${token}`, { profile: 'A' })
+  ok(Array.isArray(r.json.taken) && r.json.taken.includes('France'), 'join screen shows France as taken')
+  ok(typeof r.json.seated === 'number', 'host sees their own seat (no re-join needed)')
+
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Germany' }, profile: 'A' })
+  ok(r.status === 200 && r.json.playerId === r.json.state.humanId, 'A rejoining gets the same seat back (idempotent)')
+
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'France' }, profile: 'B' })
+  ok(r.status === 409, 'B cannot take an occupied country')
+
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Narnia' }, profile: 'B' })
+  ok(r.status === 400, 'B cannot take a country that does not exist')
+
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Germany' }, profile: 'B' })
+  ok(r.status === 200 && r.json.playerId !== undefined, 'B joins with Germany')
+  const aId = (await api('GET', `/api/games/${token}`, { profile: 'A' })).json.seated
+  const bId = r.json.playerId
+  ok(aId !== bId && bId !== null, 'A and B hold different player ids')
+  const bCountry = r.json.state.players[bId].name
+  ok(bCountry === 'Germany', "B's seat is Germany")
+
+  // ---------- state polling ----------
+  console.log('\n— state polling —')
+  r = await api('GET', `/api/games/${token}/state?rev=0`, { profile: 'B' })
+  ok(r.status === 200 && r.json.state?.territories, 'participant reads the full state')
+  r = await api('GET', `/api/games/${token}/state?rev=0`, { profile: 'C' })
+  ok(r.status === 403, 'a non-participant cannot read the state')
+
+  r = await api('GET', `/api/games/${token}/state?rev=0`)
+  ok(r.status === 401, 'anonymous cannot read the state')
+
+  // ---------- actions ----------
+  console.log('\n— actions & ownership —')
+  const before = (await api('GET', `/api/games/${token}/state?rev=0`, { profile: 'B' })).json
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'recruit', name: bCountry, unit: 'inf' } }, profile: 'B' })
+  ok(r.status === 200 && r.json.rev > before.rev, 'B recruits a unit in their own country → rev advances')
+  const order = r.json.state.orders.find((o) => o.kind === 'recruit' && o.territory === bCountry)
+  ok(order && order.owner === bId, "the order belongs to B's player id")
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'recruit', name: 'France', unit: 'inf' } }, profile: 'B' })
+  const frOrder = r.json.state.orders.find((o) => o.kind === 'recruit' && o.territory === 'France')
+  ok(r.status === 200 && !frOrder && typeof r.json.rev === 'number', 'B cannot recruit in A France (impersonation refused)')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'drop-tables' } }, profile: 'B' })
+  ok(r.status === 400, 'unknown action type rejected')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'recruit', name: 42, unit: null } }, profile: 'B' })
+  ok(r.status === 400, 'malformed action rejected')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'pause' } }, profile: 'B', csrf: false })
+  ok(r.status === 403, 'POST without the CSRF header rejected')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'pause' } }, profile: 'C' })
+  ok(r.status === 403, 'a signed-in non-participant cannot act')
+
+  // ---------- shared pause holds (the core spec) ----------
+  console.log('\n— shared pause —')
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'pause' } }, profile: 'B' })
+  ok(r.json.state.clock.speed === 0, 'B pauses → world frozen')
+  ok(r.json.state.clock.holds.some((h) => h.by === bId), "B's hold is recorded")
+
+  const revP = (await api('GET', `/api/games/${token}/state?rev=0`, { profile: 'B' })).json.rev
+  const poll = await api('GET', `/api/games/${token}/state?rev=${revP}`, { profile: 'B' })
+  ok(poll.status === 200 && !poll.json.state && poll.json.rev === revP, 'unchanged revision returns rev only (cheap poll)')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'pause' } }, profile: 'A' })
+  ok(r.json.state.clock.holds.length === 2, 'A pauses too → two holds')
+  const revPaused = r.json.rev
+
+  // orders still flow while paused
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'recruit', name: bCountry, unit: 'inf' } }, profile: 'B' })
+  ok(r.status === 200 && r.json.rev > revPaused, 'orders can be issued while paused')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'A' })
+  ok(r.json.state.clock.speed === 0 && r.json.state.clock.holds.length === 1, 'A resumes but the world STAYS frozen (B still holds)')
+  ok(r.json.state.clock.holds.some((h) => h.by === bId), "only B's hold remains")
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'B' })
+  ok(r.json.state.clock.speed === 1 && r.json.state.clock.holds.length === 0, 'last hold released → time flows again')
+
+  // ---------- server-side tick ----------
+  console.log('\n— server-side time —')
+  const dayBefore = r.json.state.clock.day
+  await sleep(3200)
+  r = await api('GET', `/api/games/${token}/state?rev=0`, { profile: 'A' })
+  ok(r.json.state.clock.day > dayBefore, `the world ticks on the server while nobody acts (${dayBefore.toFixed(2)} → ${r.json.state.clock.day.toFixed(2)})`)
+  const aiOrders = r.json.state.orders.length
+  ok(aiOrders > 0, 'AI nations play by themselves (orders appear without human input)')
+
+  // ---------- rate limit (last: it blocks the profile for a minute) ----------
+  console.log('\n— rate limit —')
+  let limited = false
+  for (let i = 0; i < 100; i++) {
+    const rr = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'advanceReport' } }, profile: 'B' })
+    if (rr.status === 429) {
+      limited = true
+      break
+    }
+  }
+  ok(limited, 'action flood hits the per-player rate limit (429)')
+} catch (e) {
+  fail += 1
+  failures.push(`suite crashed: ${e.message}`)
+  console.error('SUITE CRASH:', e)
+} finally {
+  server.kill('SIGTERM')
+  await sleep(400)
+  try {
+    fs.rmSync(DATA_DIR, { recursive: true, force: true })
+  } catch {
+    /* ignore */
+  }
+}
+
+console.log(`\nRESULT: ${pass} passed, ${fail} failed`)
+if (fail) {
+  console.log('Failures:')
+  for (const f of failures) console.log(`  · ${f}`)
+  process.exit(1)
+}

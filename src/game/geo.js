@@ -49,6 +49,7 @@ function meridiansAndParallels() {
 }
 
 const featureByName = Object.fromEntries(FEATURES.map((f) => [f.properties.name, f]))
+/** TopoJSON map feature for a country name (`undefined` when the name is unknown). */
 export function featureFor(name) {
   return featureByName[name]
 }
@@ -94,6 +95,7 @@ export function isLandlocked(name) {
   return LANDLOCKED.has(name)
 }
 
+/** Sorted neighbour names of a country (shared land borders plus curated sea crossings); empty array when the name is unknown. */
 export function neighborsOf(name) {
   return ADJACENCY[name] || []
 }
@@ -104,6 +106,11 @@ export function neighborsOf(name) {
 // ------------------------------------------------------------
 const centroidCache = {}
 
+/**
+ * Projected badge position for a country, computed once and cached: the centroid of its largest polygon, so overseas fragments never drag the marker off the mainland.
+ * @param {string} name country name (unknown names fall back to the map centre)
+ * @returns {Array<number>} `[x, y]` in map coordinates, with x clamped inside the visible map
+ */
 export function centroidFor(name) {
   if (centroidCache[name]) return centroidCache[name]
   const f = featureByName[name]

@@ -1,7 +1,7 @@
 import { Icon } from '../../ui/Icons.jsx'
 import { playerColor } from '../../ui/colors.js'
 import { VICTORY_SHARE, REGION_BONUS } from '../../game/config.js'
-import { territoryCounts, regionControl, playerIncome, select } from '../../game/engine.js'
+import { territoryCounts, regionControl, playerIncome } from '../../game/engine.js'
 import { armyCount } from '../../game/units.js'
 import { fmt } from '../../ui/bits.jsx'
 
@@ -151,7 +151,7 @@ export default function WorldPanel({ game, human, dispatch, setUi }) {
                 key={t.name}
                 className="btn btn--sm"
                 onClick={() => {
-                  dispatch((g) => select(g, t.name))
+                  dispatch({ type: 'select', name: t.name })
                   setUi((u) => ({
                     ...u,
                     tab: 'territory',

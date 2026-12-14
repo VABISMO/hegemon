@@ -5,11 +5,7 @@ import { RESOURCES, RESOURCE_KEYS, countryIncome } from '../../game/formulas.js'
 import { UPGRADES, TRAINING_DAYS, UPGRADE_DAYS } from '../../game/config.js'
 import { playerColor, territoryColor } from '../../ui/colors.js'
 import { isNuclear } from '../../game/nuclear.js'
-import {
-  queueRecruit, queueUpgrade,
-} from '../../game/engine.js'
 import { neighborsOf } from '../../game/geo.js'
-import { queueMissile, queueMissileBuild, queueBmdBuild } from '../../game/engine.js'
 import {
   strikeOptions, interceptChance, MISSILE_TIERS, MISSILE_TIERS_LIST,
   MISSILE_BUILD_COST, MISSILE_BUILD_DAYS, BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
@@ -53,7 +49,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
       <div>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ fontSize: 24, letterSpacing: '0.02em' }}>{t.name}</h2>
-          <button className="btn btn--icon btn--ghost" title="Deselect (Esc)" onClick={() => dispatch((g) => ({ ...g, selected: null }))}>
+          <button className="btn btn--icon btn--ghost" title="Deselect (Esc)" onClick={() => dispatch({ type: 'select', name: null })}>
             <Icon name="x" size={15} />
           </button>
         </div>
@@ -244,7 +240,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                   <button
                     className="btn btn--sm btn--block"
                     disabled={!can}
-                    onClick={() => dispatch((g) => queueRecruit(g, name, k))}
+                    onClick={() => dispatch({ type: 'recruit', name, unit: k })}
                     title={can ? `Recruit ${u.name}` : 'Not enough resources'}
                   >
                     {can ? 'Recruit' : 'Missing resources'}
@@ -277,7 +273,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                   <button
                     className="btn btn--sm btn--block"
                     disabled={!can}
-                    onClick={() => dispatch((g) => queueMissileBuild(g, name, tier))}
+                    onClick={() => dispatch({ type: 'missileBuild', name, tier })}
                     title={can ? `Produce ${MISSILE_TIERS[tier].name}` : 'Not enough resources'}
                   >
                     {can ? 'Produce' : 'Missing resources'}
@@ -306,7 +302,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                   <button
                     className="btn btn--sm btn--block"
                     disabled={!can}
-                    onClick={() => dispatch((g) => queueBmdBuild(g, name))}
+                    onClick={() => dispatch({ type: 'bmdBuild', name })}
                     title={maxed ? 'Maximum level' : can ? 'Upgrade missile defence' : 'Not enough resources'}
                   >
                     {maxed ? 'Max level' : can ? 'Upgrade' : 'Missing resources'}
@@ -354,7 +350,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                   <button
                     className="btn btn--sm btn--block"
                     disabled={!can}
-                    onClick={() => dispatch((g) => queueUpgrade(g, name, up))}
+                    onClick={() => dispatch({ type: 'upgrade', name, up })}
                     title={!done && !building ? U.desc : undefined}
                   >
                     {done
@@ -453,7 +449,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                     className="btn btn--sm btn--danger"
                     onClick={() => {
                       const pick = opts.find((o) => o.tier === tier)
-                      if (pick) dispatch((g) => queueMissile(g, pick.from, name, tier))
+                      if (pick) dispatch({ type: 'missile', from: pick.from, to: name, tier })
                     }}
                   >
                     Launch
@@ -564,7 +560,7 @@ function FrontLines({ game, human, dispatch }) {
               key={t.name}
               className="btn btn--ghost"
               style={{ justifyContent: 'space-between', width: '100%' }}
-              onClick={() => dispatch((g) => ({ ...g, selected: t.name }))}
+              onClick={() => dispatch({ type: 'select', name: t.name })}
             >
               <span className="row" style={{ gap: 7 }}>
                 <span className="owner-dot" style={{ background: playerColor(human) }} />

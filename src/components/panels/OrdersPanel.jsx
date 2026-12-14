@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../../ui/Icons.jsx'
 import { UNITS, UNIT_KEYS, armyCount } from '../../game/units.js'
-import {
-  abandonAttack, withdrawDefense, select, formatDate,
-} from '../../game/engine.js'
+import { formatDate } from '../../game/engine.js'
 import { fmtSpend } from '../../ui/bits.jsx'
 import { playerColor } from '../../ui/colors.js'
 import { totalAtk, totalDef } from '../../game/formulas.js'
@@ -172,7 +170,7 @@ function BattleCard({ b, game, human, dispatch, setUi }) {
   const lastRound = b.rounds[b.rounds.length - 1]
 
   const goWatch = () => {
-    dispatch((g) => select(g, b.to))
+    dispatch({ type: 'select', name: b.to })
     setUi((u) => ({
       ...u,
       tab: 'territory',
@@ -290,7 +288,7 @@ function BattleCard({ b, game, human, dispatch, setUi }) {
       {(iAmAttacker || iAmDefender) && (
         <div className="row mt8" style={{ gap: 6 }}>
           {iAmAttacker && (
-            <button className="btn btn--sm btn--danger" onClick={() => dispatch((g) => abandonAttack(g, b.id))}>
+            <button className="btn btn--sm btn--danger" onClick={() => dispatch({ type: 'abandon', id: b.id })}>
               <Icon name="chevronL" size={13} /> Withdraw assault
             </button>
           )}
@@ -308,7 +306,7 @@ function BattleCard({ b, game, human, dispatch, setUi }) {
                 <button
                   className="btn btn--sm btn--danger"
                   disabled={!dest}
-                  onClick={() => dispatch((g) => withdrawDefense(g, b.id, dest))}
+                  onClick={() => dispatch({ type: 'withdraw', id: b.id, to: dest })}
                   title="Abandon the territory but save the garrison"
                 >
                   Evacuate garrison

@@ -1,10 +1,15 @@
+import { useState } from 'react'
 import { Logo } from '../ui/Logo.jsx'
 import { Icon } from '../ui/Icons.jsx'
 import { playerColor } from '../ui/colors.js'
 import { VICTORY_SHARE } from '../game/config.js'
 import { territoryCounts } from '../game/engine.js'
+import { inviteUrl } from '../mp/api.js'
 
-export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLogout }) {
+export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLogout, mp }) {
+  const [invite, setInvite] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const commanders = game.players.filter((p) => !p.isAI).length
   const counts = territoryCounts(game)
   const total = game.totalTerritories
   const myCount = human ? counts[human.id] : 0
@@ -53,6 +58,16 @@ export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLog
       </div>
 
       <div className="topbar__spacer" />
+
+      {mp && (
+        <button
+          className="btn"
+          onClick={() => setInvite(true)}
+          title="Invite link — share it so others can join this war"
+        >
+          <Icon name="link" size={15} /> Invite · {commanders} joined
+        </button>
+      )}
 
       {auth?.user ? (
         <>
@@ -103,6 +118,58 @@ export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLog
       >
         <Icon name="book" size={16} />
       </button>
+
+      {invite && mp && (
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setInvite(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Invite link">
+            <div className="modal__head">
+              <Icon name="link" size={19} className="info" />
+              <h2 className="modal__title">Invite to this war</h2>
+              <span className="grow" />
+              <button className="btn btn--icon btn--ghost" onClick={() => setInvite(false)} title="Close (Esc)">
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="modal__body">
+              <p className="small muted" style={{ marginTop: 0 }}>
+                Anyone with this link — signed in — can pick a free country and join. Private
+                games are reachable only through it.
+              </p>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  className="input"
+                  readOnly
+                  value={inviteUrl(mp.token)}
+                  onFocus={(e) => e.target.select()}
+                  aria-label="Invite link"
+                  style={{ flex: 1, fontFamily: 'var(--mono, monospace)', fontSize: 12.5 }}
+                />
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(inviteUrl(mp.token))
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 2000)
+                    } catch {
+                      /* clipboard blocked: the input stays selectable */
+                    }
+                  }}
+                >
+                  <Icon name={copied ? 'check' : 'list'} size={14} /> {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+            <div className="modal__foot">
+              <span className="small muted">{commanders} commander(s) in this war</span>
+              <span className="grow" />
+              <button className="btn btn--primary" onClick={() => setInvite(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   )
 }

@@ -1,0 +1,153 @@
+// ============================================================
+// Multiplayer join screen — shown for an invite link before you
+// have a seat: game info, who is already in, and a country picker
+// where occupied nations are disabled. Picking a country chooses
+// your side of the war (in Battle mode, your side).
+// ============================================================
+import { useMemo, useState } from 'react'
+import { Logo } from '../ui/Logo.jsx'
+import { Icon } from '../ui/Icons.jsx'
+import { playerColor } from '../ui/colors.js'
+import { mpJoinGame } from '../mp/api.js'
+
+export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onLeave }) {
+  const countries = data?.countries || []
+  const taken = useMemo(() => new Set(meta.taken || []), [meta])
+  const [pick, setPick] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  const options = useMemo(
+    () => [...countries].sort((a, b) => a.name.localeCompare(b.name)),
+    [countries]
+  )
+
+  const seated = meta.players || []
+  const full = seated.length >= 175
+  const ready = !!pick && !taken.has(pick) && !busy && !meta.winner
+
+  const join = async () => {
+    if (!auth.user) {
+      onOpenAuth()
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await mpJoinGame(meta.token, pick)
+      onJoined(r)
+    } catch (e) {
+      setError(e?.message || 'Could not join the game.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Join multiplayer game">
+      <div className="modal">
+        <div className="modal__head">
+          <Logo size={26} idPrefix="join" />
+          <h2 className="modal__title">{meta.name}</h2>
+          <span className="grow" />
+          <button className="btn btn--icon btn--ghost" onClick={onLeave} title="Back to the home screen">
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+
+        <div className="modal__body">
+          <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+            <span className="chip" title="Difficulty">
+              <Icon name="sword" size={13} /> {meta.difficulty}
+            </span>
+            <span className="chip" title="Current day">
+              <Icon name="clock" size={13} /> day {meta.day}
+            </span>
+            <span className="chip" title="Players seated">
+              <Icon name="users" size={13} /> {seated.length} joined
+            </span>
+            <span className="chip" title="Host">
+              <Icon name="flag" size={13} /> {meta.host}
+            </span>
+          </div>
+
+          {meta.winner ? (
+            <p className="small muted mt8">That war is already over — nothing left to join.</p>
+          ) : (
+            <>
+              <div className="form-field mt8">
+                <label htmlFor="join-country">Command this country</label>
+                <select
+                  id="join-country"
+                  className="select"
+                  value={pick}
+                  onChange={(e) => setPick(e.target.value)}
+                  disabled={full}
+                >
+                  <option value="">{full ? 'Every nation is taken' : 'Choose a free country…'}</option>
+                  {options.map((c) => (
+                    <option key={c.name} value={c.name} disabled={taken.has(c.name)}>
+                      {c.name}
+                      {taken.has(c.name) ? ' — taken' : ''}
+                    </option>
+                  ))}
+                </select>
+                <span className="form-hint">
+                  Occupied nations are disabled — whoever holds a country commands it until the
+                  end of the war.
+                </span>
+              </div>
+
+              {seated.length > 0 && (
+                <div className="mt8">
+                  <div className="panel-title">
+                    <Icon name="users" size={13} /> Already at war
+                  </div>
+                  <div className="row mt4" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {seated.map((p) => (
+                      <span className="chip" key={p.country}>
+                        <span
+                          style={{
+                            width: 9,
+                            height: 9,
+                            borderRadius: 3,
+                            background: playerColor({ colorIdx: p.colorIdx }),
+                            display: 'inline-block',
+                          }}
+                        />
+                        {p.country} · {p.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {error && <div className="banner-error mt8">{error}</div>}
+            </>
+          )}
+        </div>
+
+        <div className="modal__foot">
+          <button className="btn" onClick={onLeave}>
+            Leave
+          </button>
+          <span className="grow" />
+          {meta.winner ? (
+            <button className="btn btn--primary" onClick={onLeave}>
+              Back home
+            </button>
+          ) : auth.user ? (
+            <button className="btn btn--primary" onClick={join} disabled={!ready}>
+              <Icon name="sword" size={15} />
+              {busy ? 'Joining…' : pick ? `Join as ${pick}` : 'Join the war'}
+            </button>
+          ) : (
+            <button className="btn btn--primary" onClick={onOpenAuth}>
+              <Icon name="users" size={15} /> Sign in to join
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

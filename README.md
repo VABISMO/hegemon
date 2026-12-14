@@ -17,7 +17,12 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   orders and battle reports (all configurable).
 - **175 real nations** — every other nation is an AI that starts owning its own land with
   garrisons derived from **real armed-forces data** (personnel, tanks, aircraft, naval —
-  IISS/SIPRI/World Bank).
+  IISS/SIPRI/World Bank). Three difficulties: **Easy** (passive neighbours), **Normal**
+  (balanced opponents that react to you) and **Hard** (aggressive AIs that form coalitions
+  against the leader).
+- **Continuous movement** — land borders plus **sea crossings** (Risk-style maritime hops)
+  keep islands and opposite coasts connected; every march is a real route that burns
+  logistics.
 - **10 real resources** — oil, gas, cereal, livestock, fisheries, water, steel, minerals,
   manpower and GDP. Armies are built from what your land actually produces; a market converts
   surpluses.
@@ -41,6 +46,8 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
 - **Intelligence** — search any country and open its dossier: armed forces, production,
   current garrison, strategic arsenal, alliances, sanctions, trade ties, foreign bases.
   Colour the whole map by oil, cereal, military power… and check the world rankings.
+  **Sanctions bite**: sanctioned nations pay 1.5× on the market to buy and get only
+  0.7× when they sell.
 - **Colour-blind safe** — the owner palette is optimised and machine-verified (402 checks)
   to stay distinguishable under protanopia and deuteranopia, with border patterns as a
   second identification channel.
@@ -48,7 +55,16 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   fisheries, water, military) into **MongoDB**, falling back to a bundled snapshot offline.
 - **Accounts** — email/password (scrypt-hashed) or Google Sign-In; sessions are HttpOnly
   cookies. An account is required to play.
-
+- **Multiplayer** — create a game on the home page and share the invite link (or list it
+  publicly in the lobby); each player picks a country nobody has taken and takes over from
+  the AI. One live world for everyone: orders sync instantly, and the **pause is shared** —
+  anybody can hold it to think, and time only resumes when *nobody* holds it anymore.
+- **Rankings** — public leaderboards on the landing: top players, top countries and the
+  full match archive with per-game detail sheets (participants, winner, battles fought).
+- **Rules & guided tour** — a step-by-step walkthrough on first run, replayable anytime
+  (`?` opens the rules reference with every formula, cost and cap).
+- **Keyboard first** — `Space` pause, `1` `2` `3` speeds, `Enter` confirm, `Esc` close,
+  `?` rules.
 
 ## Quick start
 
@@ -56,10 +72,14 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
 npm install
 npm run server        # data API + MongoDB on http://localhost:4173 (optional)
 npm run dev           # game on http://localhost:5173
+# or: npm run dev:all # both together;  npm run preview  # serve the built dist/
 ```
 
 Open **http://localhost:5173**, create your account and pick a nation.
 Without the data server the game runs on the bundled snapshot.
+
+The landing first asks **Single player / Multiplayer** — the matching form (nation picker
+or the invite/lobby UI) appears in place, and the rankings live one section below.
 
 Single-port production build:
 
@@ -68,6 +88,48 @@ npm run build && npm start   # → http://localhost:4173
 ```
 
 Google Sign-In (optional): set `GOOGLE_CLIENT_ID` before starting the server.
+
+## Multiplayer — one world, many homes
+
+1. On the home page, section **Play with others**: name your game, pick visibility
+   (public = listed in the lobby, private = link only), your difficulty and your country.
+2. You get an **invite link** (`/g/<token>`) — share it. The host lands straight in the war.
+3. Others open the link, sign in and choose a **country nobody has taken** (occupied
+   nations are disabled); that country — and its side of the war — becomes theirs.
+4. Play: the server runs the clock and the AI, everyone's orders land in the same world
+   (visible in each other's War Room), and your selection/UI stays personal.
+
+**Shared pause** works like a table of generals: `Space` (or the pause button) puts *your*
+hold on the clock — everyone can keep issuing orders while frozen, but the world only
+resumes when the **last** hold is released. The banner always says who is holding.
+
+Multiplayer games persist on the server (they survive refreshes and closed laptops);
+solo games still live in your browser.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `4173` | data API / production server port |
+| `DATA_STORE` | auto | `file` forces the JSON store (used in CI), otherwise MongoDB when reachable |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string |
+| `MONGODB_DB` | `realrisk` | database name |
+| `GOOGLE_CLIENT_ID` | — | enables Google Sign-In |
+| `CHROME_PATH` | puppeteer's own | Chrome binary for the e2e suite |
+
+## Dependencies
+
+**Runtime** — `react` + `react-dom` (UI), `d3-geo` / `d3-selection` / `d3-zoom` (map
+projection, interaction), `topojson-client` + `world-atlas` (country geometry),
+`mongodb` (optional store).
+
+**Development** — `vite` + `@vitejs/plugin-react` (build), `puppeteer` (browser e2e),
+`esbuild` (test bundling).
+
+**CLI** (`pyproject.toml`) — `pyfiglet` (banner), `requests` (API client), `rich`
+(formatted output).
+
+Everything else is hand-written: engine, combat formulas, AI, auth (scrypt), server.
 
 ## CLI — `hegemon`
 
@@ -117,7 +179,8 @@ reachable, otherwise a local JSON file — same interface. Full source tables:
 
 ```bash
 npm test              # smoke + battle tests + war validation + colour-blind + missiles
-npm run test:e2e      # full browser test (Chromium)
+npm run test:e2e      # full browser test, single player (Chromium)
+npm run test:e2e:mp   # multiplayer browser test — two isolated sessions
 ```
 
 Every push runs the whole suite plus a production build and the Chromium e2e on GitHub
@@ -144,14 +207,19 @@ predicted duration lands within ±2.5× of history:
 
 - `test:smoke` — 4000 simulated days with 175 nations: income accrual, exact costs,
   training capacity, victory detection, invariants.
-- `test:battles` —64 semantic assertions: supremacy, home advantage, focus fire, break rule,
+- `test:battles` — 64 semantic assertions: supremacy, home advantage, focus fire, break rule,
   durations, estimate monotonicity, auto-commit, logistics, nuclear deterrence, reinforce
   rules, battle history.
-- `test:missiles` —62 assertions: range gates, BMD interception, production, BMD upgrades,
+- `test:missiles` — 62 assertions: range gates, BMD interception, production, BMD upgrades,
   foreign-base launches, mid-battle strikes.
-- `test:colors` —402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` —36 checks in real Chromium: landing, mandatory auth, guided tour, refresh
-  persistence, map, tooltips, recruitment, intel, data layers, time controls. Zero console errors.
+- `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
+- `test:e2e` — 37 checks in real Chromium: entry choice, landing, mandatory auth, guided
+  tour, refresh persistence, map, tooltips, recruitment, intel, data layers, time controls.
+  Zero console errors.
+- `test:e2e:mp` — 21 checks across **two isolated browser sessions**: create → invite link →
+  join with a free country → both watch the same live world → cross-client order sync →
+  shared pause (nobody unpauses while someone holds). Zero console errors. Both e2e suites
+  clean up their test accounts so the rankings stay pristine.
 
 ## Architecture
 

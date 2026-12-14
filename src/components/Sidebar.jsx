@@ -10,7 +10,7 @@ import RulesPanel from './panels/RulesPanel.jsx'
 const TABS = [
   { key: 'territory', label: 'Country', icon: 'flag' },
   { key: 'intel', label: 'Intel', icon: 'eye' },
-  { key: 'arsenal', label: 'Arsenal', icon: 'tank' },
+  { key: 'arsenal', label: 'Resources', icon: 'tank' },
   { key: 'orders', label: 'War Room', icon: 'target' },
   { key: 'world', label: 'World', icon: 'globe' },
   { key: 'log', label: 'Activity', icon: 'list' },
