@@ -1,0 +1,177 @@
+# HEGEMON
+
+[![CI](https://github.com/VABISMO/hegemon/actions/workflows/ci.yml/badge.svg)](https://github.com/VABISMO/hegemon/actions/workflows/ci.yml)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](LICENSE)
+
+Real-time world strategy on a real world map — pick an existing nation and command it.
+Every country starts with its **real army, real economy, real arsenal and real alliances**,
+the clock never stops (1 second = 1 game-day), and the combat model is **validated
+against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (2022–).
+
+![Landing](docs/landing.png)
+
+## Features
+
+- **Real-time with pause** — Baldur's Gate style: press `Space` to freeze the world and issue
+  orders, speeds 1× / 2× / 4×. Auto-pause triggers for your battles, attacks on you, completed
+  orders and battle reports (all configurable).
+- **175 real nations** — every other nation is an AI that starts owning its own land with
+  garrisons derived from **real armed-forces data** (personnel, tanks, aircraft, naval —
+  IISS/SIPRI/World Bank).
+- **10 real resources** — oil, gas, cereal, livestock, fisheries, water, steel, minerals,
+  manpower and GDP. Armies are built from what your land actually produces; a market converts
+  surpluses.
+- **Logistics** — marches burn rations and fuel upfront (FAO food baskets, EIA fuel ratios);
+  every battle round spends shells, propellant and ammo. Run dry and the offensive stalls.
+- **Realistic wars** — simultaneous fire with focus fire (air → artillery → armor → infantry),
+  sides break at 40 % of their peak combat value (NATO doctrine), defenders get home-ground
+  and fortification bonuses, and battles are validated against history (table below).
+- **Reinforce mid-battle** — march units from any of your borders into a live assault or
+  into a besieged garrison; defenders can evacuate and keep their units, losing only the land.
+- **Missiles & missile defence** — build SRBM / cruise / MRBM / ICBM per territory and
+  upgrade its BMD (level 0–5). Strikes are range-gated (real km), the target's missile
+  defence rolls to intercept — better BMD stops more, longer-range tiers are harder to stop.
+  Strikes attrit garrisons and destroy infrastructure, land **mid-battle on the live
+  garrison**, and never capture land. Striking a nuclear heartland invites a nuclear response.
+- **Foreign military bases** — 54 real bases (DoD/CSIS/IISS): forward missile launch sites
+  that draw on your national stockpile, host-nation rent scaled by the host's GDP, and
+  dossier intel on who is based where.
+- **Battle history** — every finished battle is recorded: winner, rounds, losses of both
+  sides and supplies burned per side (War Room → Battle history, last 50 kept).
+- **Intelligence** — search any country and open its dossier: armed forces, production,
+  current garrison, strategic arsenal, alliances, sanctions, trade ties, foreign bases.
+  Colour the whole map by oil, cereal, military power… and check the world rankings.
+- **Colour-blind safe** — the owner palette is optimised and machine-verified (402 checks)
+  to stay distinguishable under protanopia and deuteranopia, with border patterns as a
+  second identification channel.
+- **Live data** — the data API pulls World Bank indicators weekly (population, GDP, cereal,
+  fisheries, water, military) into **MongoDB**, falling back to a bundled snapshot offline.
+- **Accounts** — email/password (scrypt-hashed) or Google Sign-In; sessions are HttpOnly
+  cookies. An account is required to play.
+- **Your war survives F5** — the game state and your session are restored on refresh.
+
+![Gameplay](docs/gameplay.png)
+
+## Quick start
+
+```bash
+npm install
+npm run server        # data API + MongoDB on http://localhost:4173 (optional)
+npm run dev           # game on http://localhost:5173
+```
+
+Open **http://localhost:5173**, create your account and pick a nation.
+Without the data server the game runs on the bundled snapshot.
+
+Single-port production build:
+
+```bash
+npm run build && npm start   # → http://localhost:4173
+```
+
+Google Sign-In (optional): set `GOOGLE_CLIENT_ID` before starting the server.
+
+## CLI — `hegemon`
+
+A pip-installable console client (banner included):
+
+```bash
+pip install -e .        # or: pip install --break-system-packages -e .
+
+hegemon                 # banner + help
+hegemon status          # data API / store health
+hegemon serve           # start the data API in the foreground
+hegemon sync            # pull fresh figures from the World Bank now
+hegemon open            # open the game in your browser
+hegemon wars            # historical war-validation table
+hegemon countries       # list nations with key figures (--sort name|pop|gdp|oil|…)
+hegemon dossier RUS     # full intelligence dossier for one nation
+hegemon resources oil   # ranking of a resource
+```
+
+## Data: real numbers, weekly refresh
+
+| Indicator | Source | Update |
+|---|---|---|
+| Population, GDP, cereal, fisheries, water | World Bank open API | live, weekly |
+| Military personnel, military spending | World Bank / IISS | live, weekly |
+| Oil, gas, proved reserves | EIA / OPEC | curated snapshot |
+| Steel | World Steel Association | curated snapshot |
+| Livestock, fisheries (extended) | FAO | curated snapshot |
+| Minerals (iron ore + coal) | USGS geological surveys | curated snapshot |
+| Tanks / aircraft / naval | IISS Military Balance | curated snapshot |
+| Strategic arsenals (SRBM/MRBM/ICBM/cruise, BMD) | CSIS Missile Threat Project, IISS, SIPRI | curated snapshot |
+| Foreign military bases | US DoD Base Structure Report, CSIS, IISS | curated snapshot |
+| Alliances & sanctions | NATO/EU/CSTO/ANZUS… treaties, OFAC/EU/UN lists | curated snapshot |
+
+```bash
+npm run data:sync     # refresh now
+# weekly cron:
+0 6 * * 1 cd /path/to/hegemon && npm run data:sync
+```
+
+The API auto-syncs on boot when data is older than 6 days. Freshness and per-indicator
+sources are visible in-game (database button in the top bar). The store is MongoDB when
+reachable, otherwise a local JSON file — same interface. Full source tables:
+[docs/DATA-SOURCES.md](docs/DATA-SOURCES.md).
+
+## Testing — validated against real history, in CI
+
+```bash
+npm test              # smoke + battle tests + war validation + colour-blind + missiles
+npm run test:e2e      # full browser test (Chromium)
+```
+
+Every push runs the whole suite plus a production build and the Chromium e2e on GitHub
+Actions (`.github/workflows/ci.yml`) — the badge above is live.
+
+`npm run test:wars` replays **thirteen real wars** through the combat engine and asserts the
+predicted duration lands within ±2.5× of history:
+
+| War | Real | Predicted | Ratio |
+|---|---|---|---|
+| Battle of France (1940) | 46 d | 48 d | 1.04× |
+| Gulf War ground offensive (1991) | 5 d | 8 d | 1.60× |
+| Six-Day War (1967) | 6 d | 12 d | 2.00× |
+| Battle of Stalingrad (1942) | 183 d | 76 d | 0.42× |
+| Battle of Normandy (1944) | 77 d | 68 d | 0.88× |
+| Battle of Kursk (1943) | 49 d | 68 d | 1.39× |
+| Russia–Ukraine war (2022–) | 1750 d | 1132 d | 0.65× |
+| Iran–Iraq war (1980–88) | 2890 d | 1220 d | 0.42× |
+| Korean War (1950–53) | 1128 d | 792 d | 0.70× |
+| Siege of Tyre (332 BC) | 213 d | 196 d | 0.92× |
+| Siege of Jerusalem (70 AD) | 147 d | 100 d | 0.68× |
+| Fall of Constantinople (1453) | 53 d | 28 d | 0.53× |
+| Battle of Verdun (1916) | 300 d | 400 d | 1.33× |
+
+- `test:smoke` — 4000 simulated days with175 nations: income accrual, exact costs,
+  training capacity, victory detection, invariants.
+- `test:battles` —64 semantic assertions: supremacy, home advantage, focus fire, break rule,
+  durations, estimate monotonicity, auto-commit, logistics, nuclear deterrence, reinforce
+  rules, battle history.
+- `test:missiles` —62 assertions: range gates, BMD interception, production, BMD upgrades,
+  foreign-base launches, mid-battle strikes.
+- `test:colors` —402 checks: every palette pair under simulated protanopia/deuteranopia.
+- `test:e2e` —36 checks in real Chromium: landing, mandatory auth, guided tour, refresh
+  persistence, map, tooltips, recruitment, intel, data layers, time controls. Zero console errors.
+
+## Architecture
+
+```
+src/game/        real-time engine (tick, orders, battles, logistics, missiles, bases),
+                 AI, combat formulas, geometry, alliances, sanctions, nuclear deterrence
+src/data/        bundled snapshot (offline fallback) + loader (DB first)
+src/ui, src/components   design system, SVG icon set, landing, map, panels, modals
+server/          REST API (node:http), MongoDB/file store, World Bank sync, auth
+scripts/         smoke / battle / war-validation / colour-blind / missile / e2e suites
+docs/            screenshots + data-source tables
+hegemon_cli/     pip console client (`hegemon`)
+```
+
+See `CHECKLIST.md` for the verification checklist and `BACKLOG.md` for planned features
+(national politics, sects, trade-flow alliances…).
+
+## License
+
+[CC BY-NC-SA 4.0](LICENSE) — free to use, study, share and adapt for **non-commercial**
+purposes, with attribution and the same license for derivatives. See [LICENSE](LICENSE).

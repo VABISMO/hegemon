@@ -1,0 +1,41 @@
+// Strategic arsenals (2024 estimates): CSIS Missile Threat Project,
+// IISS Military Balance 2024, SIPRI Yearbook 2024, official declarations.
+// [name, srbm, mrbm, icbm, cruise, bmd_level, bmd_systems]
+// Ranges: SRBM <1,000 km · MRBM/IRBM 1,000–5,500 km · ICBM/SLBM >5,500 km.
+// Counts = launchers/missiles in service (approximate). bmd_level 0–5.
+export default [
+  ['United States of America', 0, 0, 450, 4000, 5, 'GMD, THAAD, Aegis SM-3, Patriot PAC-3'],
+  ['Russia', 200, 100, 320, 1500, 5, 'S-400, S-500, A-235, Pantsir-S1'],
+  ['China', 250, 300, 350, 1000, 4, 'HQ-19, HQ-9B, PD-19'],
+  ['Iran', 450, 200, 0, 400, 1, 'Bavar-373, Raad-3'],
+  ['North Korea', 500, 150, 50, 300, 0, ''],
+  ['South Korea', 300, 100, 0, 300, 3, 'Patriot PAC-3, KM-SAM Cheongung'],
+  ['India', 200, 150, 40, 300, 2, 'PDV, AD-1'],
+  ['Pakistan', 250, 100, 0, 200, 0, ''],
+  ['Taiwan', 300, 50, 0, 100, 4, 'Patriot PAC-3, Tien Kung III'],
+  ['Turkey', 100, 0, 0, 300, 1, 'SIPER, HİSAR'],
+  ['Japan', 0, 0, 0, 300, 4, 'Aegis SM-3, Patriot PAC-3'],
+  ['France', 0, 0, 80, 200, 1, 'Aster 30/SAMP-T'],
+  ['United Kingdom', 0, 0, 90, 150, 1, 'Sky Sabre'],
+  ['Israel', 100, 50, 30, 50, 5, 'Arrow-3, Arrow-2, David’s Sling, Iron Dome'],
+  ['Ukraine', 0, 0, 0, 150, 3, 'Patriot, S-300P, IRIS-T SLM'],
+  ['Yemen', 100, 0, 0, 50, 0, ''],
+  ['Saudi Arabia', 100, 0, 0, 0, 3, 'THAAD, Patriot PAC-3'],
+  ['Egypt', 100, 0, 0, 0, 0, ''],
+  ['Australia', 0, 0, 0, 60, 0, ''],
+  ['Algeria', 50, 0, 0, 0, 0, ''],
+  ['Syria', 50, 0, 0, 0, 0, ''],
+  ['Belarus', 20, 0, 0, 0, 0, ''],
+  ['Italy', 0, 0, 0, 0, 3, 'Aegis SM-3, Patriot PAC-3, Aster 30/SAMP-T'],
+  ['United Arab Emirates', 0, 0, 0, 0, 3, 'THAAD, Patriot PAC-3'],
+  ['Germany', 0, 0, 0, 0, 2, 'Patriot PAC-3'],
+  ['Spain', 0, 0, 0, 0, 2, 'Aegis SM-3, Patriot PAC-3'],
+  ['Poland', 0, 0, 0, 0, 2, 'Patriot PAC-3'],
+  ['Greece', 0, 0, 0, 0, 2, 'Patriot PAC-3, S-300PMU-1'],
+  ['Romania', 0, 0, 0, 0, 2, 'Aegis SM-3, Patriot PAC-3'],
+  ['Netherlands', 0, 0, 0, 0, 2, 'Patriot PAC-3'],
+  ['Qatar', 0, 0, 0, 0, 2, 'Patriot PAC-3'],
+  ['Kuwait', 0, 0, 0, 0, 2, 'Patriot PAC-3'],
+  ['Vietnam', 0, 0, 0, 0, 2, 'S-300PMU-1'],
+  ['Czechia', 0, 0, 0, 0, 1, 'Patriot PAC-3']
+]

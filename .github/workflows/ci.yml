@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    name: Tests + build + browser (e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Official puppeteer image: Chrome + all system libraries preinstalled,
+    # so browser tests run the same here as on a developer machine.
+    container:
+      image: ghcr.io/puppeteer/puppeteer:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit & integration tests (smoke, battles, historical wars, colours, missiles)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Make sure Chrome is available
+        run: npx puppeteer browsers install chrome
+
+      - name: Start servers (data API + game)
+        env:
+          DATA_STORE: file # no MongoDB in CI: JSON store in .data/ (gitignored)
+        run: |
+          node server/index.js > server.log 2>&1 &
+          npx vite --port 5173 > vite.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:4173/api/status > /dev/null && curl -sf http://localhost:5173/ > /dev/null; then
+              echo "servers ready"; break
+            fi
+            sleep 1
+          done
+
+      - name: Browser end-to-end tests (Chromium)
+        run: node scripts/e2e.mjs
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs
+          path: |
+            server.log
+            vite.log
+          if-no-files-found: ignore

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hegemon-cli"
+version = "1.0.0"
+description = "Console client for HEGEMON — real-time world strategy on real data"
+requires-python = ">=3.9"
+dependencies = [
+    "pyfiglet>=1.0",
+    "requests>=2.31",
+    "rich>=13.0",
+]
+
+[project.scripts]
+hegemon = "hegemon_cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["hegemon_cli*"]
