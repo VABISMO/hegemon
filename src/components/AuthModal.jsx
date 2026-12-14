@@ -20,6 +20,57 @@ function loadGis() {
   return gisPromise
 }
 
+// Hand-drawn scene for the auth header: a commander's badge under
+// a secure connection (lock + link), warm for sign-in, cool for register.
+const AUTH_ART = (
+  <svg viewBox="0 0 460 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="auGlow" cx="50%" cy="60%" r="65%">
+        <stop offset="0%" stopColor="#2f7fe8" stopOpacity=".4" />
+        <stop offset="100%" stopColor="#0a101c" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="auLine" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stopColor="#f5a524" stopOpacity=".0" />
+        <stop offset="50%" stopColor="#f5a524" stopOpacity=".9" />
+        <stop offset="100%" stopColor="#f5a524" stopOpacity=".0" />
+      </linearGradient>
+    </defs>
+    <rect width="460" height="96" fill="url(#auGlow)" />
+    <g stroke="#1e3a5f" strokeWidth="1" opacity=".75">
+      {Array.from({ length: 13 }, (_, i) => (
+        <line key={i} x1={i * 40} y1="0" x2={i * 40} y2="96" />
+      ))}
+      <line x1="0" y1="48" x2="460" y2="48" />
+    </g>
+    {/* secure link between two nodes */}
+    <g stroke="#38bdf8" strokeWidth="1.6" strokeDasharray="4 6" fill="none" opacity=".85">
+      <path d="M96 48h96M268 48h96" />
+    </g>
+    {[
+      { x: 64, c: '#f5a524' },
+      { x: 396, c: '#3dd68c' },
+    ].map((n, i) => (
+      <g key={i}>
+        <circle cx={n.x} cy="48" r="15" fill="#0d1524" stroke={n.c} strokeWidth="2.4" />
+        <circle cx={n.x} cy="48" r="5" fill={n.c} />
+      </g>
+    ))}
+    {/* shield + lock in the middle */}
+    <g>
+      <path
+        d="M230 20l24 9v14c0 14-10 24-24 29-14-5-24-15-24-29V29z"
+        fill="#0d1524"
+        stroke="#e8eefb"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <rect x="222" y="44" width="16" height="12" rx="2.5" fill="#f5a524" />
+      <path d="M225 44v-4a5 5 0 0 1 10 0v4" stroke="#f5a524" strokeWidth="2.2" fill="none" />
+    </g>
+    <rect x="150" y="93" width="160" height="2" fill="url(#auLine)" />
+  </svg>
+)
+
 export default function AuthModal({ user, onAuthed, onClose, required = false }) {
   const [mode, setMode] = useState('login') // login | register
   const [name, setName] = useState('')
@@ -120,17 +171,29 @@ export default function AuthModal({ user, onAuthed, onClose, required = false })
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ width: 460 }} role="dialog" aria-modal="true" aria-label="Account">
-        <div className="modal__head">
-          <Logo size={30} idPrefix="auth" />
-          <h2 className="modal__title">{user ? 'Your account' : 'Commander account'}</h2>
-          <span className="grow" />
-          <button className="btn btn--icon btn--ghost" onClick={onClose} title="Close (Esc)">
-            <Icon name="x" size={16} />
-          </button>
-        </div>
+      <div className="modal modal--auth" role="dialog" aria-modal="true" aria-label="Account">
+        <button className="modal__x" onClick={onClose} title="Close (Esc)" aria-label="Close">
+          <Icon name="x" size={16} />
+        </button>
 
-        <div className="modal__body">
+        {!user && <div className="auth-art">{AUTH_ART}</div>}
+
+        <div className="modal__body auth-body">
+          <div className="auth-brand">
+            <Logo size={34} idPrefix="auth" />
+            <div>
+              <h2 className="auth-title">
+                {user ? 'Your account' : mode === 'login' ? 'Welcome back, commander' : 'Create your commander account'}
+              </h2>
+              <p className="auth-sub">
+                {user
+                  ? 'Session & profile'
+                  : mode === 'login'
+                    ? 'Sign in to keep commanding — your wars wait for you.'
+                    : 'One account: your session, your profile and every war you fight.'}
+              </p>
+            </div>
+          </div>
           {required && !user && (
             <div className="auth-ok" style={{ textAlign: 'center' }}>
               <Icon name="info" size={13} /> One-time sign-in: this browser lost its session
@@ -161,15 +224,22 @@ export default function AuthModal({ user, onAuthed, onClose, required = false })
             </>
           ) : (
             <>
-              <div className="auth-tabs">
-                <button className={`btn grow ${mode === 'login' ? 'btn--primary' : ''}`} onClick={() => setMode('login')}>
-                  Sign in
+              <div className="auth-tabs" role="tablist">
+                <button
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  className={`auth-tab ${mode === 'login' ? 'is-on' : ''}`}
+                  onClick={() => setMode('login')}
+                >
+                  <Icon name="users" size={14} /> Sign in
                 </button>
                 <button
-                  className={`btn grow ${mode === 'register' ? 'btn--primary' : ''}`}
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  className={`auth-tab ${mode === 'register' ? 'is-on' : ''}`}
                   onClick={() => setMode('register')}
                 >
-                  Create account
+                  <Icon name="flag" size={14} /> Create account
                 </button>
               </div>
 
@@ -190,46 +260,55 @@ export default function AuthModal({ user, onAuthed, onClose, required = false })
                 {mode === 'register' && (
                   <div className="form-field">
                     <label htmlFor="auth-name">Commander name</label>
-                    <input
-                      id="auth-name"
-                      className="input"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Napoleon"
-                      autoComplete="nickname"
-                      maxLength={40}
-                      required
-                    />
+                    <span className="input-icon">
+                      <Icon name="flag" size={15} />
+                      <input
+                        id="auth-name"
+                        className="input"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Napoleon"
+                        autoComplete="nickname"
+                        maxLength={40}
+                        required
+                      />
+                    </span>
                   </div>
                 )}
                 <div className="form-field">
                   <label htmlFor="auth-email">Email</label>
-                  <input
-                    id="auth-email"
-                    className="input"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    maxLength={254}
-                    required
-                  />
+                  <span className="input-icon">
+                    <Icon name="chart" size={15} />
+                    <input
+                      id="auth-email"
+                      className="input"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      maxLength={254}
+                      required
+                    />
+                  </span>
                 </div>
                 <div className="form-field">
                   <label htmlFor="auth-pw">Password</label>
-                  <input
-                    id="auth-pw"
-                    className="input"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'At least 10 characters' : '••••••••'}
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    minLength={mode === 'register' ? 10 : undefined}
-                    maxLength={200}
-                    required
-                  />
+                  <span className="input-icon">
+                    <Icon name="shield" size={15} />
+                    <input
+                      id="auth-pw"
+                      className="input"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === 'register' ? 'At least 10 characters' : '••••••••'}
+                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                      minLength={mode === 'register' ? 10 : undefined}
+                      maxLength={200}
+                      required
+                    />
+                  </span>
                   {mode === 'register' && (
                     <>
                       <div className="pw-strength" aria-hidden="true">
@@ -250,9 +329,23 @@ export default function AuthModal({ user, onAuthed, onClose, required = false })
                   </div>
                 )}
 
-                <button className="btn btn--primary btn--block" disabled={busy} type="submit">
-                  {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+                <button className="btn btn--primary btn--block auth-cta" disabled={busy} type="submit">
+                  {busy ? (
+                    'Please wait…'
+                  ) : (
+                    <>
+                      {mode === 'login' ? 'Sign in' : 'Create account'}
+                      <Icon name="chevronR" size={16} />
+                    </>
+                  )}
                 </button>
+
+                <p className="auth-trust">
+                  <Icon name="shield" size={12} />
+                  {mode === 'login'
+                    ? 'Sessions live in an HttpOnly cookie — never in JavaScript.'
+                    : 'Passwords hashed with scrypt · minimum 10 characters · no tracking.'}
+                </p>
               </form>
             </>
           )}

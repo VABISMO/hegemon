@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer'
 import fs from 'node:fs'
 
 const OUT = '/tmp/opencode/e2e'
+let E2E_EMAIL = null
 fs.mkdirSync(OUT, { recursive: true })
 // Chrome location: CI/local override via CHROME_PATH, else puppeteer's own browser
 const CHROME = process.env.CHROME_PATH || null
@@ -42,6 +43,10 @@ await page.goto('http://localhost:5173/', { waitUntil: 'networkidle2', timeout: 
 await sleep(800)
 console.log('\n[1] Setup screen')
 check(await page.$('.setup__title'), 'setup screen renders')
+check((await page.$$('[data-entry]')).length === 2, 'entry choice offers Single player + Multiplayer')
+// the landing asks HOW to play first — pick Single player to reveal the form
+await page.evaluate(() => document.querySelector('[data-entry="sp"]').click())
+await sleep(700)
 check(await page.$('#country'), 'nation selector present')
 check((await page.$eval('#country', (s) => s.options.length)) >= 170, 'every real nation is listed')
 check(await page.evaluate(() => [...document.querySelectorAll('button')].some((b) => /Sign in/.test(b.textContent))), 'sign-in / register button present')
@@ -59,7 +64,8 @@ if (authNeeded) {
   await page.evaluate(() => [...document.querySelectorAll('.auth-tabs button')].find((b) => /Create/.test(b.textContent)).click())
   await sleep(250)
   await page.type('#auth-name', 'E2E Commander')
-  await page.type('#auth-email', `e2e${Date.now()}@test.local`)
+  E2E_EMAIL = `e2e${Date.now()}@test.local`
+  await page.type('#auth-email', E2E_EMAIL)
   await page.type('#auth-pw', 'E2ePassw0rd!2026')
   await page.evaluate(() => document.querySelector('.modal form').requestSubmit())
   await sleep(2800)
@@ -269,5 +275,29 @@ console.log(errors.length ? errors.slice(0, 10).join('\n') : '(none)')
 check(errors.length === 0, 'no console/page errors during the whole run')
 
 await browser.close()
+
+// housekeeping: never leave the test account in the dev database
+// (it would pollute the landing rankings). Skipped when MongoDB is
+// unreachable (CI runs on the file store).
+if (E2E_EMAIL) {
+  try {
+    const { MongoClient } = await import('mongodb')
+    const client = new MongoClient(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017', {
+      serverSelectionTimeoutMS: 1500,
+    })
+    await client.connect()
+    const db = client.db(process.env.MONGODB_DB || 'realrisk')
+    const junk = await db.collection('users').findOne({ email: E2E_EMAIL }, { projection: { id: 1 } })
+    if (junk) {
+      await db.collection('sessions').deleteMany({ userId: junk.id })
+      await db.collection('users').deleteOne({ id: junk.id })
+      console.log('housekeeping: test account removed from the dev database')
+    }
+    await client.close()
+  } catch {
+    /* file store or offline: nothing to clean */
+  }
+}
+
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

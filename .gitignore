@@ -5,6 +5,7 @@ dist/
 
 # --- local data & logs (contain account data / password hashes) ---
 .data/
+server/db/
 *.log
 nohup.out
 

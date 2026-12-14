@@ -11,9 +11,14 @@ import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { initStore, getAllCountries, replaceAllCountries, getMeta, storeMode } from './store.js'
+import zlib from 'node:zlib'
+import { initStore, getAllCountries, replaceAllCountries, getMeta, storeMode, closeStore } from './store.js'
 import { runSync } from './sync.js'
-import { handleAuth } from './auth.js'
+import { handleAuth, currentUser, sameOrigin, hasCsrfHeader } from './auth.js'
+import {
+  createMultiGame, joinMultiGame, listPublicGames, gameMeta, stateFor, act,
+  getRankings, startTicking, saveAllRooms, HttpError,
+} from './games.js'
 import { SNAPSHOT } from '../src/data/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -120,7 +125,9 @@ const MIME = {
 
 async function serveStatic(req, res, pathname) {
   let file = path.join(DIST, pathname === '/' ? 'index.html' : pathname)
-  if (!file.startsWith(DIST)) return false
+  // must be strictly inside DIST (a bare startsWith would also accept
+  // sibling dirs like DIST + "-backup" via a "../" traversal)
+  if (!file.startsWith(DIST + path.sep)) return false
   try {
     const stat = await fs.stat(file)
     if (stat.isDirectory()) file = path.join(file, 'index.html')
@@ -145,16 +152,30 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
   const pathname = url.pathname
 
+  const HEADERS = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer',
+  }
   const json = (code, obj) => {
-    res.writeHead(code, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-      'x-frame-options': 'DENY',
-      'referrer-policy': 'no-referrer',
-    })
+    res.writeHead(code, HEADERS)
     res.end(JSON.stringify(obj))
   }
+  // big payloads (game state ~300 KB) get gzipped when the client can
+  const jsonBig = (code, obj) => {
+    let buf = Buffer.from(JSON.stringify(obj), 'utf8')
+    const headers = { ...HEADERS }
+    if (buf.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      buf = zlib.gzipSync(buf)
+      headers['content-encoding'] = 'gzip'
+    }
+    headers['content-length'] = String(buf.length)
+    res.writeHead(code, headers)
+    res.end(buf)
+  }
+  const gameErr = (e) => json(e instanceof HttpError ? e.status : 500, { error: String(e?.message || 'Server error') })
 
   try {
     // ---- accounts (register / login / google / session) ----
@@ -204,6 +225,94 @@ const server = http.createServer(async (req, res) => {
       return json(202, { started: true })
     }
 
+    // public leaderboard for the landing (no auth — visitor facing)
+    if (pathname === '/api/rankings') {
+      return json(200, await getRankings())
+    }
+
+    // ---- multiplayer rooms (invite token = capability) ----
+    if (pathname.startsWith('/api/games')) {
+      const parts = pathname.split('/').filter(Boolean) // ['api','games', token?, sub?]
+      const token = parts[2] || null
+      const sub = parts[3] || null
+
+      // GET /api/games — public lobby (metadata only, no auth)
+      if (!token && !sub && req.method === 'GET') {
+        return json(200, { games: await listPublicGames() })
+      }
+
+      // POST /api/games — create a game (auth + CSRF)
+      if (!token && !sub && req.method === 'POST') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to create a game.' })
+        if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
+        const body = await readBody(req)
+        if (!body) return json(400, { error: 'Invalid JSON body' })
+        try {
+          const created = await createMultiGame(
+            { name: body.name, isPublic: body.public === true, difficulty: body.difficulty, country: body.country },
+            user
+          )
+          return jsonBig(201, created)
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
+      // GET /api/games/:token — join-screen info (taken countries, seats)
+      if (token && !sub && req.method === 'GET') {
+        try {
+          return json(200, await gameMeta(token, await currentUser(req)))
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
+      // POST /api/games/:token/join — take an unused country (auth + CSRF)
+      if (token && sub === 'join' && req.method === 'POST') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to join the game.' })
+        if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
+        const body = await readBody(req)
+        if (!body) return json(400, { error: 'Invalid JSON body' })
+        try {
+          return jsonBig(200, await joinMultiGame(token, user, body.country))
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
+      // GET /api/games/:token/state?rev=N — participants only
+      if (token && sub === 'state' && req.method === 'GET') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to play.' })
+        try {
+          const snap = await stateFor(token, user, url.searchParams.get('rev'))
+          // unchanged revision: tiny body, no gzip needed
+          if (!snap.state) return json(200, snap)
+          return jsonBig(200, snap)
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
+      // POST /api/games/:token/actions — whitelisted orders (auth + CSRF)
+      if (token && sub === 'actions' && req.method === 'POST') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to play.' })
+        if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
+        const body = await readBody(req)
+        if (!body) return json(400, { error: 'Invalid JSON body' })
+        try {
+          return jsonBig(200, await act(token, user, body.action))
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
+      return json(404, { error: 'not found' })
+    }
+
     if (pathname.startsWith('/api/')) return json(404, { error: 'not found' })
 
     const served = await serveStatic(req, res, pathname)
@@ -218,6 +327,7 @@ const server = http.createServer(async (req, res) => {
 
 const mode = await initStore()
 await ensureSeeded()
+startTicking() // multiplayer worlds tick on the server
 console.log(`[api] store=${storeMode()} (requested ${mode}) on http://localhost:${PORT}`)
 
 // weekly freshness: refresh automatically if the data is older than 6 days
@@ -230,3 +340,16 @@ if (!meta.syncedAt || Date.now() - new Date(meta.syncedAt).getTime() > 6 * 24 * 
 server.listen(PORT, () => {
   console.log(`[api] HEGEMON data API ready → http://localhost:${PORT}/api/countries`)
 })
+
+// flush multiplayer rooms before exiting (SIGINT/SIGTERM from pm2, CI…)
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, async () => {
+    try {
+      await saveAllRooms()
+      await closeStore()
+    } catch {
+      /* best effort */
+    }
+    process.exit(0)
+  })
+}

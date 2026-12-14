@@ -17,7 +17,8 @@
     "test:smoke": "node scripts/run-smoke.mjs",
     "test:e2e": "node scripts/e2e.mjs",
     "test:colors": "node scripts/color-tests.mjs",
-    "test:missiles": "node scripts/run-missile-tests.mjs"
+    "test:missiles": "node scripts/run-missile-tests.mjs",
+    "test:e2e:mp": "node scripts/e2e-mp.mjs"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",

@@ -27,6 +27,12 @@ export const RESOURCES = [
 export const RESOURCE_KEYS = RESOURCES.map((r) => r.key)
 export const RESOURCE_MAP = Object.fromEntries(RESOURCES.map((r) => [r.key, r]))
 
+/**
+ * Production points for one resource from its raw figure, compressed with the square-root curve.
+ * @param {string} key resource key (unknown keys return 0)
+ * @param {number} rawValue raw physical figure (negative or non-numeric values count as 0)
+ * @returns {number} rounded points produced per turn
+ */
 export function resourceIncome(key, rawValue) {
   const r = RESOURCE_MAP[key]
   if (!r) return 0
@@ -77,18 +83,33 @@ const FOCUS_ORDER = [...UNIT_KEYS].sort((a, b) => UNITS[b].atk - UNITS[a].atk) /
 export const DMG_SCALE = 0.06
 export const BREAK_PCT = 0.4
 
+/**
+ * Total attack value of an army: each unit's count times its attack stat.
+ * @param {object} army unit counts by key (missing entries count as 0)
+ * @returns {number} summed attack value
+ */
 export function totalAtk(army) {
   let v = 0
   for (const k of UNIT_KEYS) v += (army?.[k] || 0) * UNITS[k].atk
   return v
 }
 
+/**
+ * Total defense value of an army: each unit's count times its defense stat.
+ * @param {object} army unit counts by key (missing entries count as 0)
+ * @returns {number} summed defense value
+ */
 export function totalDef(army) {
   let v = 0
   for (const k of UNIT_KEYS) v += (army?.[k] || 0) * UNITS[k].def
   return v
 }
 
+/**
+ * Combined combat strength of an army: attack plus defense value.
+ * @param {object} army unit counts by key
+ * @returns {number} total firepower
+ */
 export function firepower(army) {
   return totalAtk(army) + totalDef(army)
 }
@@ -127,21 +148,28 @@ export const DEFENDER_HOME_BONUS = 0.15
 /** Extra defense from the Fortification upgrade (+25%). */
 export const FORT_BONUS = 0.25
 
+/**
+ * Defense bonus for the holder of a territory: home ground plus fortification.
+ * @param {object} opts options (defaults to `{}`)
+ * @param {number} opts.fort fortification upgrade level (any nonzero value adds the fort bonus)
+ * @returns {number} fractional bonus added to the defender's fire (0.15, or 0.40 with a fort)
+ */
 export function defenseBonus({ fort = 0 } = {}) {
   return DEFENDER_HOME_BONUS + (fort ? FORT_BONUS : 0)
 }
 
-/**
- * ONE simultaneous-fire combat round.
- * Returns losses for both sides computed from the same pre-round state.
- */
-/**
- * ONE simultaneous-fire combat round.
- * `carry` holds wound-damage accumulated against each side from
- * previous rounds; returns the new carries.
- */
 export const DRY_ARSENAL_PENALTY = 0.7 // forces fight at −30% when resupplies run out
 
+/**
+ * Resolve one simultaneous-fire combat round: both sides fire from the same pre-round state.
+ * @param {object} attacker attacking army by unit key
+ * @param {object} defender defending army by unit key
+ * @param {number} defBonus defender's multiplier bonus (home ground + fortification)
+ * @param {object} carry wound-damage left over from previous rounds as `{ a, d }` (optional, defaults to no carry)
+ * @param {number} aScale attacker damage scale (optional, defaults to DMG_SCALE)
+ * @param {number} dScale defender damage scale (optional, defaults to the attacker's scale)
+ * @returns {object} `{ aPower, dPower, aLosses, dLosses, carry }` — per-side fire power, unit losses, and unspent damage carried into the next round
+ */
 export function combatRound(
   attacker,
   defender,

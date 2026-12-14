@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icons.jsx'
-import { advanceReport, setAutoPause, territoryCounts } from '../game/engine.js'
+import { territoryCounts } from '../game/engine.js'
 import { UNITS, armyCount } from '../game/units.js'
 import { formatDate } from '../game/engine.js'
 import { playerColor } from '../ui/colors.js'
@@ -28,7 +28,7 @@ function Modal({ title, icon, onClose, children, footer, wide }) {
 // ------------------------------------------------------------
 // Battle report (auto-shown when a battle ends)
 // ------------------------------------------------------------
-export function ReportModal({ game, dispatch }) {
+export function ReportModal({ game, dispatch, multi }) {
   const queue = game.reportQueue || []
   const r = queue[0]
   const auto = !!game.autoPause.autoPass
@@ -37,16 +37,18 @@ export function ReportModal({ game, dispatch }) {
   // auto-pass: each report shows ~1.5s, then the next one slides in;
   // time resumes by itself when the queue is empty
   useEffect(() => {
-    if (!auto || !r) return
-    const id = setTimeout(() => dispatch((g) => advanceReport(g)), 1500)
+    // multiplayer: every client would auto-advance the SHARED queue at
+    // once (reports would vanish in a blink) — dismissal stays manual
+    if (!auto || !r || multi) return
+    const id = setTimeout(() => dispatch({ type: 'advanceReport' }), 1500)
     return () => clearTimeout(id)
-  }, [auto, r, dispatch])
+  }, [auto, r, multi, dispatch])
 
   if (!r) return null
   const att = game.players[r.attacker]
   const def = game.players[r.defender]
   const won = r.winner === 'attacker'
-  const close = (clear) => dispatch((g) => advanceReport(g, clear))
+  const close = (clear) => dispatch({ type: 'advanceReport', close: clear })
 
   return (
     <Modal
@@ -57,7 +59,7 @@ export function ReportModal({ game, dispatch }) {
         <>
           <button
             className={`btn ${auto ? 'btn--active' : ''}`}
-            onClick={() => dispatch((g) => setAutoPause(g, { autoPass: !g.autoPause.autoPass }))}
+            onClick={() => dispatch({ type: 'setAutoPause', opts: { autoPass: !game.autoPause.autoPass } })}
             title="Let reports pass by themselves"
           >
             <Icon name="clock" size={14} /> Auto-pass: {auto ? 'ON ·1.5s' : 'OFF'}
@@ -268,7 +270,7 @@ export function SettingsModal({ game, dispatch, onClose, onRestart }) {
                 role="switch"
                 aria-checked={game.autoPause[k]}
                 aria-label={v.title}
-                onClick={() => dispatch((g) => setAutoPause(g, { [k]: !g.autoPause[k] }))}
+                onClick={() => dispatch({ type: 'setAutoPause', opts: { [k]: !game.autoPause[k] } })}
               />
             </div>
           ))}

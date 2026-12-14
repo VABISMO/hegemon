@@ -12,7 +12,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DB_DIR = path.join(__dirname, 'db')
+// DATA_DIR overrides the JSON-store location (tests run isolated);
+// default stays next to the server code.
+const DB_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'db')
 
 /**
  * Local JSON-file store: one file per collection under `server/db/`.
@@ -277,6 +279,36 @@ export async function deleteSession(id) {
 export async function pruneSessions() {
   const now = Date.now()
   await store.remove('sessions', (s) => (s.expiresAt || 0) < now)
+}
+
+// ------------------------------------------------------------
+// Multiplayer games (kind `games`)
+// ------------------------------------------------------------
+
+/** All stored multiplayer games. @returns {Promise<object[]>} */
+export async function allGames() {
+  return store.all('games')
+}
+
+/**
+ * Find one game by exact field (`token` or `id`).
+ * @param {'token'|'id'} field
+ * @param {string} value
+ * @returns {Promise<object|null>}
+ */
+export async function findGameBy(field, value) {
+  const games = await store.all('games')
+  return games.find((g) => g[field] === value) || null
+}
+
+/** Insert or replace a game document. @param {object} game */
+export async function saveGame(game) {
+  await store.put('games', game)
+}
+
+/** Remove a game by token. @param {string} token */
+export async function deleteGame(token) {
+  await store.remove('games', (g) => g.token === token)
 }
 
 /** Close the backend (Mongo client) on shutdown. */

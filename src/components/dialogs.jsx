@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Icon } from '../ui/Icons.jsx'
 import { CostList, ResIcon, fmt } from '../ui/bits.jsx'
 import { UNITS, UNIT_KEYS, armyCount } from '../game/units.js'
-import { estimateAttack, startAttack, queueMove, travelDays, autoCommitForce } from '../game/engine.js'
+import { estimateAttack, travelDays, autoCommitForce } from '../game/engine.js'
 import { marchCost, battleRoundCost, shortOf } from '../game/logistics.js'
 import { RESOURCE_MAP } from '../game/formulas.js'
 import { relationBetween } from '../game/alliances.js'
@@ -188,7 +188,7 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
           className="btn btn--danger grow"
           disabled={total === 0 || battleHere}
           onClick={() => {
-            dispatch((g) => startAttack(g, from, to, commit))
+            dispatch({ type: 'attack', from, to, commitment: commit })
             onClose()
           }}
         >
@@ -282,7 +282,7 @@ export function MoveDialog({ game, human, from, to, dispatch, onClose }) {
           className="btn btn--ok grow"
           disabled={blocked}
           onClick={() => {
-            dispatch((g) => queueMove(g, from, to, send))
+            dispatch({ type: 'move', from, to, army: send })
             onClose()
           }}
         >

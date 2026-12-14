@@ -62,14 +62,29 @@ export function playerPattern(idx) {
   return BORDER_DASHES[Math.floor(i / AI_CLASSES.length) % BORDER_DASHES.length]
 }
 
+// The player this browser commands ("you" = red on every surface).
+// Set by App on game start / join so all colour helpers agree without
+// threading a viewer id through ~30 call sites. null = nobody yet.
+let viewerId = null
+
+/**
+ * Declare which player the current browser controls.
+ * @param {number|null} playerId the seat's player id (null on the landing)
+ */
+export function setViewer(playerId) {
+  viewerId = playerId ?? null
+}
+
 /**
  * Colour for a player record (or null/undefined → neutral).
+ * Your own nation is red; every other power — AI or human — gets its
+ * palette colour (multiplayer: several humans, one red each client).
  * @param {{isAI?: boolean, colorIdx?: number, id?: number}|null|undefined} player
  * @returns {string} css colour
  */
 export function playerColor(player) {
   if (!player) return NEUTRAL_COLOR
-  if (!player.isAI) return YOU_COLOR
+  if (player.id === viewerId) return YOU_COLOR
   return colorClass(player.colorIdx ?? player.id ?? 0)
 }
 
@@ -90,8 +105,3 @@ export function territoryColor(game, terr) {
   return playerColor(game.players[terr.owner])
 }
 
-/** First (human) player's colour, for convenience. */
-export function humanColor(game) {
-  const h = game?.players?.find((p) => !p.isAI)
-  return h ? playerColor(h) : NEUTRAL_COLOR
-}

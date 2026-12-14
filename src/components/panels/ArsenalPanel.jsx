@@ -4,7 +4,6 @@ import { ResIcon, CostList, fmt } from '../../ui/bits.jsx'
 import { UNIT_LIST, UNIT_KEYS } from '../../game/units.js'
 import { RESOURCES, RESOURCE_KEYS } from '../../game/formulas.js'
 import { MARKET_PRICES, TRAINING_DAYS, UPKEEP_PER_UNIT } from '../../game/config.js'
-import { trade } from '../../game/engine.js'
 import { MISSILE_TIERS, MISSILE_TIERS_LIST, interceptChance } from '../../game/missiles.js'
 
 const AMOUNTS = [10, 25, 50, 100]
@@ -173,7 +172,7 @@ export default function ArsenalPanel({ game, human, dispatch }) {
                           className="btn btn--sm"
                           disabled={!canBuy}
                           title={canBuy ? `Buy ${amount}` : 'Not enough credits'}
-                          onClick={() => dispatch((g) => trade(g, k, 'buy', amount))}
+                          onClick={() => dispatch({ type: 'trade', res: k, dir: 'buy', amount })}
                         >
                           Buy
                         </button>
@@ -181,7 +180,7 @@ export default function ArsenalPanel({ game, human, dispatch }) {
                           className="btn btn--sm"
                           disabled={!canSell}
                           title={canSell ? `Sell ${amount}` : `Need ${amount} in stock`}
-                          onClick={() => dispatch((g) => trade(g, k, 'sell', amount))}
+                          onClick={() => dispatch({ type: 'trade', res: k, dir: 'sell', amount })}
                         >
                           Sell
                         </button>

@@ -66,3 +66,173 @@ Reminder from user: *"deben ser posibles solo por vía comercial o religiosa seg
 - **DB**: `missiles` collection → { country, srbm, mrbm, icbm, cruise, bmd_level, bmd_systems, source, year }; weekly sync optional (change is slow — annual snapshot fine).
 
 Reminder from user: *"¿no hay datos de misiles medio y largo alcance? ¿y de sistemas antimisiles? ¿no deberíamos tener capacidad de misiles y antimisiles por separado para la estrategia? ¿existen los datos de todos los países? — apúntalo para cuando termines."*
+
+## B7. Multiplayer ✅ IN PROGRESS (2026-12)
+
+Real games between humans, each from their own home, on one server.
+
+- **Lobby (home screen)** — create a game (name, public/private, difficulty, country);
+  public games are listed on the web, private ones are joinable only via invite link
+  (`/g/<token>`).
+- **Join** — signed-in players pick a country that is not in use and take control of it
+  (the AI player flips to human).
+- **Shared pause** — every player can hold the pause; the world only resumes when
+  **no** player holds it. Anyone can issue orders while paused; nobody can unpause
+  while somebody else still holds (`clock.holds = [{by, reason}]`).
+- **Server-authoritative** — the engine (pure ESM, DOM-free) runs in `server/games.js`
+  behind an esbuild bundle; clients only send whitelisted actions
+  (`src/game/actions.js`) and poll the state (gzip, rev-gated).
+- **Phases**: ① engine multi-human + holds ② action layer ③ server rooms + routes
+  ④ client lobby/join/pause UI ⑤ tests (API + two-browser e2e) ⑥ docs.
+- Single-player behaviour must stay byte-identical (existing suites are the contract).
+
+## B8. Game modes — Conquest vs Battle ✅ SPEC (2026-12)
+
+Two modes, chosen **at game creation** (single-player AND multiplayer).
+Conquest is the current ruleset; Battle is new.
+
+### Mode A — Conquest (default, unchanged)
+- Reach **50 % of all territories** (`VICTORY_SHARE`) or be the last power standing.
+
+### Mode B — Battle (new)
+- At creation the world is split into **two sides** (A/B). Every country belongs
+  to exactly one side.
+- **Victory = wipe the other side out**: a side loses when it controls zero
+  territories (all its powers eliminated). No percentage, no ten-year review.
+- **Same side = no friendly fire**: players and AI can never attack, strike with
+  missiles at, or otherwise damage a same-side country (dialogs filter targets,
+  AI skips them, `queueMissileFor` refuses). Cross-side movement between
+  different players' territories stays out of scope (each power keeps its own
+  countries; sides decide who is enemy and who wins).
+
+### Side editor — the core new UI (where the user calibrates forces)
+Shown when Battle mode is selected: in the **SP setup form** (collapsible
+"Adjust sides…", auto-balanced by default) and in the **MP create form**
+(host only). Join screens show the sides read-only.
+
+```
+┌── BATTLE — assign every country to a side ──────────────────────┐
+│ [⚡ Auto-balance]  [🎲 Reshuffle]  [↺ Reset]                    │
+│                                                                 │
+│ ┌─ 🔵 SIDE A ── 24 countries ─┐  ┌─ 🔴 SIDE B ── 24 countries ─┐│
+│ │ inf 42,310  art 8,120       │  │ inf 41,880  art 8,240       ││
+│ │ tank 5,104  air   640       │  │ tank 4,970  air   655       ││
+│ │ naval  312  🚀 120          │  │ naval  300  🚀 114          ││
+│ │ GDP $9.1T                   │  │ GDP $8.9T                   ││
+│ │ STRENGTH  ██████████ 51.2 % │  │ STRENGTH  ████████ 48.8 %   ││
+│ │ [France ×][Germany ×] …     │  │ [Spain ×][Italy ×] …        ││
+│ └─────────────────────────────┘  └─────────────────────────────┘│
+│                                                                 │
+│ 🔍 Move a country: search…        (clicking a chip also moves it)│
+│ ┌─────────────────────────────────────────────────────────────┐ │
+│ │ France   12.4k inf · 2.1k art · 1.3k tank · GDP $890B       │ │
+│ │                                  [ → B ]  [ ← A ]           │ │
+│ └─────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+- **Live totals** per side, per number: the five unit types (real garrisons),
+  missile arsenal, GDP, country count, and a single **STRENGTH %** bar so the
+  balance is readable at a glance. Every add/remove updates all of it instantly.
+- **Auto-balance**: greedy sort by army value, alternate picks → starts fair;
+  the user then calibrates by moving single countries (the numbers explain why
+  a side is heavier: "you'd move France to B: 54 → 46 %").
+- Chips are clickable to move; the search box is the fast path for "find
+  country → put it on side X".
+- Colour language: Side A = `--info` blue, Side B = `--danger` red, reused in
+  the HUD, chips, victory modal and map dash patterns (colour-blind safe:
+  pattern + label, not colour alone).
+
+### Where each surface changes
+- **SP setup / MP create**: segmented mode cards (🌍 Conquest — "control 50 % of
+  the world" / ⚔️ Battle — "two sides, wipe the enemy out"), Battle reveals the
+  side editor.
+- **MP join screen**: two side cards with the same totals (read-only) above the
+  country picker; a country's side becomes your side.
+- **HUD**: Conquest keeps "50 % to conquer"; Battle shows
+  `A 52 % vs B 48 %` strength instead of the conquest progress.
+- **Victory modal**: "SIDE A WINS" with the side colour; log lines announce
+  side eliminations.
+- **Rules panel**: one section per mode.
+
+### Engine & data
+- `createGame({ …, mode, sides })` → `state.mode`, `state.sides = {A:[names],B:[names]}`,
+  `player.side` derived; `migrateSave` defaults `mode:'conquest'`.
+- `checkVictory` branches on mode; `sameSide(a, b)` helper gates attacks,
+  missiles and AI targeting.
+- Force totals + auto-balance live in a pure module (shared by SP editor, MP
+  editor and tests).
+- Server: `POST /api/games` accepts `mode` + `sides`, validates coverage
+  (every playable country exactly once), join flow unchanged.
+- Tests: side victory, same-side attack/AI/missile refusal, totals math,
+  auto-balance fairness, e2e for both editors + join screen.
+
+## B8a. Entry flow + configurable victory share (2026-12)
+
+- **Landing first asks Single player / Multiplayer** (two big choice cards);
+  picking one reveals only that form (SP: nation+difficulty+modes;
+  MP: lobby+create). No more crammed-everything page.
+- **Conquest victory share is configurable**: slider10–90 % (default 50),
+  stored as `state.victoryShare` (migrateSave defaults to `VICTORY_SHARE`),
+  enforced by `checkVictory`, shown in the HUD meter ("X % / your slider %")
+  and in the rules panel. Battle mode hides the slider (no percentage there).
+
+## B9. Internal multiplayer chat (2026-12)
+
+Talk inside the match without leaving the game. Discrete by design:
+
+- **Placement**: a small chat icon in the TopBar (MP only) with an **unread
+  badge** (count, max "9+"); clicking slides in a compact panel over the
+  sidebar bottom-right. Fully hideable — closing it keeps only the icon.
+  No popups, no sound, no stealing focus (alerts stay discreet: badge + a
+  one-line ticker hint "new message from Alice").
+- **Audience**: seated players only; system lines (joins/leaves) in muted style.
+- **Behaviour**: works while paused, "X is typing…" indicator, auto-scroll to
+  bottom, own messages instant (optimistic), ~200 char limit, rate-limited
+  server-side (reuse the action limiter pattern), messages persisted with the
+  room (last ~100 kept), HTML-escaped plain text only.
+- **Server**: `POST /api/games/:token/chat {text}` (auth+CSRF+seated) →
+  appends `{id, userId, name, text, at}` → broadcast via the poll
+  (chat rides along in the state payload or a light `?since=` endpoint);
+  `GET` history on join.
+- **UI polish**: slide/fade transition, unread badge pulse (subtle, one
+  cycle), typing indicator, timestamp on hover, mobile: panel becomes a
+  bottom sheet.
+
+## B10. Home redesign — modern, Apple/shadcn grade (2026-12)
+
+The current landing reads "90s". Full visual rebuild, content preserved:
+
+- **Structure**: sticky glassy nav → hero with headline + dual CTA
+  (Single player / Multiplayer) → logo/stat strip → carousel of feature
+  slides (auto-advancing, dots, pause-on-hover, each slide with its own
+  animated SVG scene) → how-it-works steps → SP form / MP lobby (revealed by
+  the entry choice) → footer.
+- **Visual system**: modern type scale + generous whitespace, soft glows and
+  subtle gradients, glass cards with hairline borders, scroll-reveal
+  animations (respect `prefers-reduced-motion`), per-section SVG
+  backgrounds (topographic lines / grid horizon / particle field) drawn to
+  fit each block, hover micro-interactions.
+- **Craft rules**: AA contrast (colour suite must stay green), no layout
+  shift, keyboard navigable, works1024→1920, e2e selectors kept working
+  (or updated in the same change), fresh screenshots for the README.
+- **Then**: evaluate restyling the in-game panels the same way (deferred).
+
+## B11. Home rankings (2026-12)
+
+A public, always-visible leaderboard section on the landing:
+
+- **Tabs**: `Top players` · `Top countries` · `Matches` (segmented control,
+  same visual language as the entry cards).
+- **Top players**: rank by wins (then games played) — medal styling for the
+  podium, name, played, wins, win-rate bar. Seated humans only.
+- **Top countries**: same maths keyed by the commanded nation — shows how
+  often a country is picked and how often it wins.
+- **Matches**: cards (name, difficulty, players, final day, status, winner,
+  date) → click opens a **match sheet** modal: participants with colours and
+  countries, winner, days lasted, battles fought, host, visibility.
+- **Data**: `GET /api/rankings` (public) aggregates the stored `games`
+  collection in one pass; O(games) and cached by rev-less short responses.
+  Empty state designed ("no completed wars yet — be the first").
+- Solo games live in the browser only, so rankings cover server games
+  (multiplayer) — labelled honestly in the UI.

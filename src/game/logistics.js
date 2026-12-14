@@ -90,6 +90,12 @@ export function payCapped(res, cost) {
   return spent
 }
 
+/**
+ * Add every value of `src` into `target`, accumulating totals by key (mutates `target`).
+ * @param {object} target object the values are summed into
+ * @param {object} src object whose numeric values are added
+ * @returns {object} the same `target` object
+ */
 export function addInto(target, src) {
   for (const [k, v] of Object.entries(src)) target[k] = (target[k] || 0) + v
   return target

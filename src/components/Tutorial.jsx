@@ -104,7 +104,7 @@ export const TOUR_STEPS = [
     icon: 'tank',
     tab: 'arsenal',
     target: '[data-tour="tab-arsenal"]',
-    title: 'Arsenal & market',
+    title: 'Resources & market',
     text: (
       <>
         Your <b>stock and monthly production</b> for all ten resources, the full{' '}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Logo } from '../ui/Logo.jsx'
 import { Icon } from '../ui/Icons.jsx'
 import { realGarrison } from '../game/engine.js'
@@ -6,6 +6,8 @@ import { countryIncome, milPower, RESOURCES, RESOURCE_KEYS } from '../game/formu
 import { UNITS, UNIT_KEYS } from '../game/units.js'
 import { fmt } from '../ui/bits.jsx'
 import RulesPanel from './panels/RulesPanel.jsx'
+import MultiplayerLobby from './MultiplayerLobby.jsx'
+import Rankings from './Rankings.jsx'
 
 // ------------------------------------------------------------
 // Feature illustrations — hand-drawn SVG, one per selling point
@@ -100,6 +102,297 @@ const FEATURES = [
   },
 ]
 
+// ------------------------------------------------------------
+// Entry-mode scenes — one hand-drawn SVG per way to play
+// ------------------------------------------------------------
+const MODE_ART = {
+  sp: (
+    <svg viewBox="0 0 320 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="spGlow" cx="50%" cy="55%" r="55%">
+          <stop offset="0%" stopColor="#f5a524" stopOpacity=".28" />
+          <stop offset="100%" stopColor="#f5a524" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="132" fill="url(#spGlow)" />
+      {/* map grid */}
+      <g stroke="#1e3a5f" strokeWidth="1" opacity=".8">
+        {Array.from({ length: 9 }, (_, i) => (
+          <line key={`v${i}`} x1={i * 40} y1="0" x2={i * 40} y2="132" />
+        ))}
+        {Array.from({ length: 4 }, (_, i) => (
+          <line key={`h${i}`} x1="0" y1={i * 44} x2="320" y2={i * 44} />
+        ))}
+      </g>
+      {/* lone commander: globe + flag + reticle */}
+      <g stroke="#38bdf8" fill="none" opacity=".85">
+        <circle cx="160" cy="66" r="34" strokeWidth="2" />
+        <ellipse cx="160" cy="66" rx="15" ry="34" strokeWidth="1.3" />
+        <path d="M128 52h64M126 66h68M128 80h64" strokeWidth="1.3" />
+      </g>
+      <g stroke="#f5a524" strokeWidth="2.2" strokeLinecap="round">
+        <path d="M160 14v14M160 104v14M104 66h14M202 66h14" opacity=".9" />
+      </g>
+      <circle cx="160" cy="66" r="4" fill="#f5a524" />
+      {/* your flag */}
+      <g>
+        <path d="M226 92V44" stroke="#e8eefb" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M226 46h26l-6 8 6 8h-26z" fill="#ff6369" />
+      </g>
+      {/* enemy markers, dim */}
+      <g fill="#7d90b2" opacity=".65">
+        <circle cx="74" cy="38" r="3.5" />
+        <circle cx="58" cy="92" r="3.5" />
+        <circle cx="272" cy="30" r="3.5" />
+      </g>
+    </svg>
+  ),
+  mp: (
+    <svg viewBox="0 0 320 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="mpGlow" cx="50%" cy="55%" r="55%">
+          <stop offset="0%" stopColor="#38bdf8" stopOpacity=".3" />
+          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="132" fill="url(#mpGlow)" />
+      <g stroke="#1e3a5f" strokeWidth="1" opacity=".8">
+        {Array.from({ length: 9 }, (_, i) => (
+          <line key={`v${i}`} x1={i * 40} y1="0" x2={i * 40} y2="132" />
+        ))}
+        {Array.from({ length: 4 }, (_, i) => (
+          <line key={`h${i}`} x1="0" y1={i * 44} x2="320" y2={i * 44} />
+        ))}
+      </g>
+      {/* three commanders, one live world */}
+      <g stroke="#38bdf8" strokeWidth="1.8" opacity=".85">
+        <path d="M92 44 L160 78 M228 44 L160 78 M92 44 L228 44" strokeDasharray="5 6" />
+      </g>
+      {[
+        { x: 92, y: 44, c: '#f5a524' },
+        { x: 228, y: 44, c: '#3dd68c' },
+        { x: 160, y: 78, c: '#ff6369' },
+      ].map((n, i) => (
+        <g key={i}>
+          <circle cx={n.x} cy={n.y} r="13" fill="#0d1524" stroke={n.c} strokeWidth="2.2" />
+          <circle cx={n.x} cy={n.y} r="4.5" fill={n.c} />
+        </g>
+      ))}
+      {/* shared pause ring over the middle node */}
+      <circle cx="160" cy="78" r="21" fill="none" stroke="#38bdf8" strokeWidth="1.4" strokeDasharray="3 5" opacity=".8" />
+      {/* invite link arrow */}
+      <g stroke="#e8eefb" strokeWidth="2" strokeLinecap="round" fill="none">
+        <path d="M40 104h44" />
+        <path d="M76 97l9 7-9 7" />
+      </g>
+      <rect x="14" y="94" width="24" height="20" rx="5" fill="#0d1524" stroke="#7d90b2" strokeWidth="1.6" />
+      <path d="M20 104h12M20 109h8" stroke="#7d90b2" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  ),
+}
+
+// ------------------------------------------------------------
+// "How it works" scenes — one SVG per step, same visual language
+// as the mode blocks
+// ------------------------------------------------------------
+const STEP_ART = {
+  pick: (
+    <svg viewBox="0 0 320 112" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="st1g" cx="62%" cy="55%" r="55%">
+          <stop offset="0%" stopColor="#f5a524" stopOpacity=".26" />
+          <stop offset="100%" stopColor="#f5a524" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="112" fill="url(#st1g)" />
+      <g stroke="#1e3a5f" strokeWidth="1" opacity=".75">
+        {Array.from({ length: 9 }, (_, i) => (
+          <line key={i} x1={i * 40} y1="0" x2={i * 40} y2="112" />
+        ))}
+        <line x1="0" y1="56" x2="320" y2="56" />
+      </g>
+      {/* land masses — one already picked */}
+      <g strokeLinejoin="round">
+        <path d="M40 34l40-12 34 16-8 34-42 10-28-20z" fill="#16213a" stroke="#2c3d61" strokeWidth="2" />
+        <path d="M150 26l46-6 30 24-14 32-48 6-24-26z" fill="#16213a" stroke="#f5a524" strokeWidth="2.4" />
+        <path d="M246 44l40-10 24 20-10 28-42 6-18-24z" fill="#16213a" stroke="#2c3d61" strokeWidth="2" />
+      </g>
+      {/* targeting pin on the chosen land */}
+      <g>
+        <path d="M204 24v-14" stroke="#f5a524" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="204" cy="6" r="5" fill="#f5a524" />
+        <circle cx="204" cy="46" r="16" fill="none" stroke="#f5a524" strokeWidth="1.6" strokeDasharray="4 5" />
+        <circle cx="204" cy="46" r="4" fill="#f5a524" />
+      </g>
+      <g stroke="#f5a524" strokeWidth="2" strokeLinecap="round" opacity=".9">
+        <path d="M204 74v14M174 46h-12M242 46h12" />
+      </g>
+    </svg>
+  ),
+  account: (
+    <svg viewBox="0 0 320 112" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="st2g" cx="45%" cy="55%" r="60%">
+          <stop offset="0%" stopColor="#38bdf8" stopOpacity=".26" />
+          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="112" fill="url(#st2g)" />
+      <g stroke="#1e3a5f" strokeWidth="1" opacity=".75">
+        {Array.from({ length: 9 }, (_, i) => (
+          <line key={i} x1={i * 40} y1="0" x2={i * 40} y2="112" />
+        ))}
+        <line x1="0" y1="56" x2="320" y2="56" />
+      </g>
+      {/* ID card */}
+      <g>
+        <rect x="74" y="24" width="120" height="66" rx="9" fill="#0d1524" stroke="#38bdf8" strokeWidth="2.2" />
+        <circle cx="104" cy="50" r="13" fill="#16213a" stroke="#38bdf8" strokeWidth="1.8" />
+        <path d="M96 56a9 9 0 0 1 16 0" stroke="#38bdf8" strokeWidth="1.8" fill="none" />
+        <circle cx="104" cy="46" r="4.5" fill="#38bdf8" />
+        <g stroke="#7d90b2" strokeWidth="2.4" strokeLinecap="round">
+          <path d="M126 44h50M126 54h38M126 64h44" />
+        </g>
+      </g>
+      {/* shield check = your session is safe */}
+      <g>
+        <path
+          d="M234 30l20 7v12c0 11-8 19-20 23-12-4-20-12-20-23V37z"
+          fill="#0d1524"
+          stroke="#3dd68c"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path d="M225 51l6 6 12-13" stroke="#3dd68c" strokeWidth="2.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g stroke="#38bdf8" strokeWidth="1.6" strokeDasharray="4 6" fill="none" opacity=".85">
+        <path d="M196 56h16" />
+      </g>
+    </svg>
+  ),
+  command: (
+    <svg viewBox="0 0 320 112" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="st3g" cx="35%" cy="55%" r="60%">
+          <stop offset="0%" stopColor="#3dd68c" stopOpacity=".22" />
+          <stop offset="100%" stopColor="#3dd68c" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="112" fill="url(#st3g)" />
+      <g stroke="#1e3a5f" strokeWidth="1" opacity=".75">
+        {Array.from({ length: 9 }, (_, i) => (
+          <line key={i} x1={i * 40} y1="0" x2={i * 40} y2="112" />
+        ))}
+        <line x1="0" y1="56" x2="320" y2="56" />
+      </g>
+      {/* chrono ring with a pause glyph — you control time */}
+      <g transform="translate(74 56)">
+        <circle r="34" fill="#0d1524" stroke="#1e3a5f" strokeWidth="6" />
+        <path d="M0 -34a34 34 0 0 1 29 51" fill="none" stroke="#3dd68c" strokeWidth="6" strokeLinecap="round" />
+        <g fill="#e8eefb">
+          <rect x="-9" y="-9" width="6" height="18" rx="2" />
+          <rect x="3" y="-9" width="6" height="18" rx="2" />
+        </g>
+      </g>
+      {/* orders marching out to the map */}
+      <g stroke="#f5a524" strokeWidth="2.4" strokeLinecap="round" fill="none">
+        <path d="M130 44h58" strokeDasharray="5 6" />
+        <path d="M180 37l9 7-9 7" />
+        <path d="M130 70h84" strokeDasharray="5 6" opacity=".65" />
+        <path d="M206 63l9 7-9 7" opacity=".65" />
+      </g>
+      <g>
+        <path d="M250 78V34" stroke="#e8eefb" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M250 36h24l-6 7 6 7h-24z" fill="#ff6369" />
+      </g>
+    </svg>
+  ),
+}
+
+const STEPS = [
+  {
+    art: 'pick',
+    title: 'Choose your nation',
+    text: 'Any of {N} real countries, with its real army, economy and production from day one.',
+  },
+  {
+    art: 'account',
+    title: 'Create your account',
+    text: 'Email or Google — one quick sign-in keeps your profile, your session and your ongoing war.',
+  },
+  {
+    art: 'command',
+    title: 'Command in real time',
+    text: 'The world never stops. Pause to plan, recruit, march and conquer until you hold 50% of the world — or lead it at the ten-year review.',
+  },
+]
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** The two way-to-play blocks — used in the hero AND in the play section. */
+function ModeBlocks({ entry, onChoose }) {
+  return (
+            <div className="mode-grid" role="group" aria-label="Choose how to play">
+              <button
+                className={`mode-card ${entry === 'sp' ? 'mode-card--on' : ''}`}
+                data-entry="sp"
+                onClick={() => onChoose('sp')}
+              >
+                <span className="mode-card__art">{MODE_ART.sp}</span>
+                <span className="mode-card__body">
+                  <span className="mode-card__tag">Solo campaign</span>
+                  <b>Single player</b>
+                  <small>Command one nation against 174 AI powers on a live world map.</small>
+                  <span className="mode-card__list">
+                    <i>
+                      <Icon name="check" size={12} /> Real armies, economy & production
+                    </i>
+                    <i>
+                      <Icon name="check" size={12} /> Pause & plan at your own pace
+                    </i>
+                    <i>
+                      <Icon name="check" size={12} /> Conquer 50% — or be the last standing
+                    </i>
+                  </span>
+                  <span className="mode-card__cta">
+                    <Icon name="sword" size={15} /> Start your war
+                    <Icon name="chevronR" size={15} className="mode-card__go" />
+                  </span>
+                </span>
+              </button>
+
+              <button
+                className={`mode-card ${entry === 'mp' ? 'mode-card--on' : ''}`}
+                data-entry="mp"
+                onClick={() => onChoose('mp')}
+              >
+                <span className="mode-card__art">{MODE_ART.mp}</span>
+                <span className="mode-card__body">
+                  <span className="mode-card__tag mode-card__tag--info">Live with others</span>
+                  <b>Multiplayer</b>
+                  <small>One shared world — invite a friend or jump into the public lobby.</small>
+                  <span className="mode-card__list">
+                    <i>
+                      <Icon name="check" size={12} /> Public lobby or private invite link
+                    </i>
+                    <i>
+                      <Icon name="check" size={12} /> Shared pause — time waits for everyone
+                    </i>
+                    <i>
+                      <Icon name="check" size={12} /> Pick a free country, take command
+                    </i>
+                  </span>
+                  <span className="mode-card__cta">
+                    <Icon name="users" size={15} /> Create or join a game
+                    <Icon name="chevronR" size={15} className="mode-card__go" />
+                  </span>
+                </span>
+              </button>
+            </div>
+  )
+}
+
 export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart }) {
   const countries = data?.countries || []
   const [country, setCountry] = useState(() =>
@@ -107,6 +400,56 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
   )
   const [difficulty, setDifficulty] = useState('normal')
   const [showRules, setShowRules] = useState(false)
+
+  // entry flow: the landing asks HOW you want to play first, then shows
+  // only that form (null → both choices still offered)
+  const [entry, setEntry] = useState(null) // null | 'sp' | 'mp'
+  const [slide, setSlide] = useState(0)
+  const [slideHover, setSlideHover] = useState(false)
+
+  // feature carousel: auto-advance, pause on hover, respect reduced motion
+  useEffect(() => {
+    if (slideHover || prefersReducedMotion()) return
+    const id = setInterval(() => setSlide((s) => (s + 1) % FEATURES.length), 5200)
+    return () => clearInterval(id)
+  }, [slideHover])
+
+  // scroll-reveal: sections fade/rise in as they enter the viewport
+  useEffect(() => {
+    if (prefersReducedMotion()) return
+    const els = [...document.querySelectorAll('.reveal')]
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('is-in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add('is-in')
+            io.unobserve(e.target)
+          }
+        }
+      },
+      { threshold: 0.12 }
+    )
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [entry])
+
+  const scrollToPlay = () => {
+    document
+      .getElementById('play')
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  const choose = (mode) => {
+    setEntry(mode)
+    // let the section render, then glide to it
+    setTimeout(() => {
+      document.getElementById('play')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    }, 80)
+  }
 
   const byRegion = useMemo(() => {
     const map = {}
@@ -129,50 +472,88 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
     return { inc, topRes, garrison: realGarrison(selected), mil: milPower(selected) }
   }, [selected])
 
-  const meta = data?.meta || {}
-
   return (
     <div className="setup">
-      <div className="setup__inner">
+      {/* ================= NAV (sticky glass) ================= */}
+      <nav className="lnav">
+        <a className="lnav__brand" href="#top">
+          <Logo size={26} idPrefix="nav" />
+          <span>
+            HEGE<b>MON</b>
+          </span>
+        </a>
+        <div className="lnav__links">
+          <a href="#how">How it works</a>
+          <a href="#features">Features</a>
+          <a href="#play" onClick={() => setEntry((e) => e || null)}>
+            Play
+          </a>
+        </div>
+        {auth?.user ? (
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn btn--sm" onClick={onOpenAuth}>
+              <span className="owner-dot" style={{ background: '#3dd68c' }} />
+              {auth.user.name}
+            </button>
+            <button className="btn btn--sm btn--ghost" onClick={onLogout} title="Sign out">
+              <Icon name="x" size={13} />
+            </button>
+          </div>
+        ) : (
+          <button className="btn btn--sm" onClick={onOpenAuth}>
+            <Icon name="users" size={14} /> Sign in
+          </button>
+        )}
+      </nav>
+
+      <div className="setup__inner" id="top">
         {/* ================= HERO ================= */}
-        <header className="landing-hero">
-          <div className="landing-hero__art" aria-hidden="true">
-            <svg viewBox="0 0 900 260" preserveAspectRatio="xMidYMid slice">
+        <header className="hero">
+          <div className="hero__bg" aria-hidden="true">
+            <svg viewBox="0 0 900 420" preserveAspectRatio="xMidYMid slice">
               <defs>
-                <radialGradient id="heroGlow" cx="50%" cy="45%" r="60%">
-                  <stop offset="0%" stopColor="#1c3b66" stopOpacity=".85" />
+                <radialGradient id="heroGlow" cx="50%" cy="38%" r="62%">
+                  <stop offset="0%" stopColor="#1c3b66" stopOpacity=".9" />
                   <stop offset="100%" stopColor="#0a101c" stopOpacity="0" />
                 </radialGradient>
+                <linearGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0a101c" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#0a101c" stopOpacity=".9" />
+                </linearGradient>
               </defs>
-              <rect width="900" height="260" fill="url(#heroGlow)" />
-              <g stroke="#1e3a5f" strokeWidth="1" opacity=".8">
+              <rect width="900" height="420" fill="url(#heroGlow)" />
+              {/* horizon grid, gently converging */}
+              <g stroke="#1e3a5f" strokeWidth="1" opacity=".7">
                 {Array.from({ length: 19 }, (_, i) => (
-                  <line key={`v${i}`} x1={i * 50} y1="0" x2={i * 50} y2="260" />
+                  <line key={`v${i}`} x1={i * 50} y1="0" x2={i * 50} y2="420" />
                 ))}
-                {Array.from({ length: 7 }, (_, i) => (
-                  <line key={`h${i}`} x1="0" y1={i * 43} x2="900" y2={i * 43} />
+                {Array.from({ length: 10 }, (_, i) => (
+                  <line key={`h${i}`} x1="0" y1={i * 46} x2="900" y2={i * 46} />
                 ))}
               </g>
-              <g className="landing-hero__globe" stroke="#2f7fe8" fill="none" opacity=".55">
-                <circle cx="450" cy="130" r="86" strokeWidth="2" />
-                <ellipse cx="450" cy="130" rx="38" ry="86" strokeWidth="1.4" />
-                <path d="M372 96h156M366 130h168M372 164h156" strokeWidth="1.4" />
+              {/* slowly rotating command globe */}
+              <g className="hero__globe" stroke="#2f7fe8" fill="none" opacity=".5">
+                <circle cx="450" cy="180" r="120" strokeWidth="2" />
+                <ellipse cx="450" cy="180" rx="52" ry="120" strokeWidth="1.4" />
+                <path d="M342 132h216M330 180h240M342 228h216" strokeWidth="1.4" />
               </g>
-              <g stroke="#f5a524" strokeWidth="2.4" strokeLinecap="round" opacity=".9">
-                <path d="M450 18v20M450 222v20M318 130h20M562 130h20" />
+              <g stroke="#f5a524" strokeWidth="2.4" strokeLinecap="round" opacity=".85">
+                <path d="M450 34v26M450 300v26M294 180h26M580 180h26" />
               </g>
-              <circle cx="450" cy="130" r="5" fill="#f5a524" />
+              <circle cx="450" cy="180" r="5" fill="#f5a524" />
+              <rect y="330" width="900" height="90" fill="url(#heroFade)" />
             </svg>
           </div>
 
-          <div className="landing-hero__content">
-            <Logo size={72} idPrefix="hero" />
+          <div className="hero__content">
+            <span className="hero__kicker">Real-time world strategy</span>
+            <Logo size={64} idPrefix="hero" />
             <h1 className="setup__title">
               HEGE<b>MON</b>
             </h1>
             <p className="setup__tag">
-              Real-time world strategy on a real world map. Choose an existing nation — it starts with
-              its real army and its real production, and so does every other country on Earth.
+              Command an existing nation on a real world map — it starts with its real army and
+              its real production, and so does every other country on Earth. The clock never stops.
             </p>
 
             <div className="row row--wrap" style={{ justifyContent: 'center' }}>
@@ -186,27 +567,15 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                 <Icon name="clock" size={13} /> 1 second = 1 game-day
               </span>
             </div>
+            <button
+              className="btn btn--primary hero__cta"
+              onClick={scrollToPlay}
+            >
+              <Icon name="flag" size={16} /> Choose how to play
+              <Icon name="chevronD" size={15} />
+            </button>
 
-            <div className="row row--wrap" style={{ justifyContent: 'center', marginTop: 4 }}>
-              {auth?.user ? (
-                <>
-                  <button className="btn" onClick={onOpenAuth}>
-                    <span className="owner-dot" style={{ background: '#3dd68c' }} />
-                    {auth.user.name} · account
-                  </button>
-                  <button className="btn btn--logout" onClick={onLogout}>
-                    <Icon name="x" size={14} /> Log out
-                  </button>
-                </>
-              ) : (
-                <button className="btn" onClick={onOpenAuth}>
-                  <Icon name="users" size={15} /> Sign in / Register
-                </button>
-              )}
-              <span className="small muted">one quick step before you command a nation</span>
-            </div>
-
-            <div className="landing-stats" style={{ width: '100%', maxWidth: 720, marginTop: 10 }}>
+            <div className="landing-stats">
               <div className="stat-block">
                 <div className="stat-block__num">{countries.length || 175}</div>
                 <div className="stat-block__label">Playable nations</div>
@@ -228,265 +597,380 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
         </header>
 
         {/* ================= HOW IT WORKS ================= */}
-        <section>
+        <section className="reveal" id="how">
           <div className="landing-section-head">
             <span className="idx">01</span>
             <h2>How it works</h2>
           </div>
           <div className="landing-steps mt8">
-            <div className="step-card">
-              <span className="step-card__n">1</span>
-              <div>
-                <h3>Choose your nation</h3>
-                <p>Any of {countries.length} real countries, with its real army, economy and production from day one.</p>
-              </div>
-            </div>
-            <div className="step-card">
-              <span className="step-card__n">2</span>
-              <div>
-                <h3>Create your account</h3>
-                <p>Email or Google — one quick sign-in keeps your profile, your session and your ongoing war.</p>
-              </div>
-            </div>
-            <div className="step-card">
-              <span className="step-card__n">3</span>
-              <div>
-                <h3>Command in real time</h3>
-                <p>The world never stops. Pause to plan, recruit, march and conquer until you hold50% of the world — or lead it at the ten-year review.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= FEATURES ================= */}
-        <section>
-          <div className="landing-section-head">
-            <span className="idx">02</span>
-            <h2>What is inside</h2>
-          </div>
-          <div className="landing-features mt8">
-            {FEATURES.map((f) => (
-              <article className="feature-card" key={f.title}>
-                <div className="feature-card__art">{ART[f.art]}</div>
-                <div>
-                  <h3>{f.title}</h3>
-                  <p>{f.text}</p>
-                </div>
-              </article>
+            {STEPS.map((step, i) => (
+              <button type="button" className="step-card" key={step.title} onClick={scrollToPlay}>
+                <span className="step-card__art" aria-hidden="true">
+                  {STEP_ART[step.art]}
+                </span>
+                <span className="step-card__n">{i + 1}</span>
+                <span className="step-card__body">
+                  <h3>{step.title}</h3>
+                  <p>{step.text.replace('{N}', String(countries.length || 175))}</p>
+                  <span className="step-card__go">
+                    Choose how to play <Icon name="chevronR" size={14} />
+                  </span>
+                </span>
+              </button>
             ))}
           </div>
         </section>
 
-        {/* ================= SETUP ================= */}
-        <section>
+        {/* ================= FEATURES (carousel) ================= */}
+        <section className="reveal" id="features">
           <div className="landing-section-head">
-            <span className="idx">03</span>
-            <h2>Start the war</h2>
+            <span className="idx">02</span>
+            <h2>What is inside</h2>
           </div>
-          <div className="setup__grid mt8">
-          <section className="card">
-            <div className="card__head">
-              <h2 className="panel-title" style={{ flex: 1 }}>
-                <Icon name="flag" size={14} /> Your nation
-              </h2>
-            </div>
 
-            <div className="form-field">
-              <label htmlFor="country">Command this country</label>
-              <select
-                id="country"
-                className="select"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                style={{ fontSize: 15, padding: '9px 11px' }}
-              >
-                {byRegion.map(([region, list]) => (
-                  <optgroup key={region} label={region}>
-                    {list.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-
-            {preview && selected && (
-              <div className="mt12" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div className="row row--wrap" style={{ gap: 6 }}>
-                  <span className="chip">{selected.region || '—'}</span>
-                  <span className="chip">
-                    <Icon name="labor" size={12} /> {fmt(selected.pop)}M people
-                  </span>
-                  <span className="chip">
-                    <Icon name="credits" size={12} /> ${fmt(selected.gdp)}B GDP
-                  </span>
-                  <span className="chip chip--warn">
-                    <Icon name="target" size={12} /> power index {fmt(preview.mil)}
-                  </span>
-                </div>
-
-                <div>
-                  <div className="small muted" style={{ marginBottom: 5 }}>
-                    Starting garrison (from real armed forces):
-                  </div>
-                  <div className="row row--wrap" style={{ gap: 6 }}>
-                    {UNIT_KEYS.filter((k) => preview.garrison[k] > 0).map((k) => (
-                      <span key={k} className="chip">
-                        <Icon name={UNITS[k].icon} size={13} /> {UNITS[k].name}{' '}
-                        <b className="num">{preview.garrison[k]}</b>
-                      </span>
-                    ))}
-                    <span className="chip chip--info">
-                      <Icon name="users" size={12} /> {fmt(selected.personnel)}k personnel
+          <div
+            className="fcarousel mt8"
+            onMouseEnter={() => setSlideHover(true)}
+            onMouseLeave={() => setSlideHover(false)}
+          >
+            <div className="fcarousel__track" style={{ transform: `translateX(-${slide * 100}%)` }}>
+              {FEATURES.map((f, i) => (
+                <article className="fslide" key={f.title} aria-hidden={i !== slide}>
+                  <div className="fslide__art">{ART[f.art]}</div>
+                  <div className="fslide__text">
+                    <span className="fslide__idx">
+                      {String(i + 1).padStart(2, '0')} / {String(FEATURES.length).padStart(2, '0')}
                     </span>
-                    {selected.tanks > 0 && (
-                      <span className="chip">
-                        <Icon name="tank" size={12} /> {fmt(selected.tanks)} tanks
-                      </span>
-                    )}
-                    {selected.aircraft > 0 && (
-                      <span className="chip">
-                        <Icon name="air" size={12} /> {fmt(selected.aircraft)} aircraft
-                      </span>
-                    )}
-                    {selected.naval > 0 && (
-                      <span className="chip">
-                        <Icon name="ship" size={12} /> {fmt(selected.naval)} ships
-                      </span>
-                    )}
+                    <h3>{f.title}</h3>
+                    <p>{f.text}</p>
                   </div>
-                </div>
+                </article>
+              ))}
+            </div>
 
-                <div>
-                  <div className="small muted" style={{ marginBottom: 5 }}>Production / month:</div>
-                  <div className="row row--wrap" style={{ gap: 6 }}>
-                    {preview.topRes.map(([k, v]) => (
-                      <span key={k} className="chip">
-                        <Icon name={RESOURCES.find((r) => r.key === k).icon} size={13} />{' '}
-                        <b className="num">{v}</b>
-                      </span>
-                    ))}
-                    {preview.topRes.length === 0 && <span className="small muted">minimal output</span>}
-                  </div>
-                </div>
-
-                <div className="small muted">
-                  {selected.personnel >= 1000
-                    ? 'A great power: strong garrison, but the whole world will watch your borders.'
-                    : selected.personnel >= 100
-                      ? 'A regional power: enough force to defend your borders and look for opportunities.'
-                      : 'A small nation: survive carefully — pick your wars very wisely.'}
-                </div>
-              </div>
-            )}
-
-            {/* difficulty: last element of this block */}
-            <div className="form-field" style={{ marginTop: 14 }}>
-              <label htmlFor="difficulty">AI difficulty — how the other174 nations play</label>
-              <select
-                id="difficulty"
-                className="select"
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value)}
-                style={{ fontSize: 14, padding: '9px 11px' }}
+            <div className="fcarousel__ui">
+              <button
+                className="btn btn--icon btn--ghost"
+                onClick={() => setSlide((s) => (s - 1 + FEATURES.length) % FEATURES.length)}
+                aria-label="Previous feature"
               >
-                <option value="easy">Easy — passive neighbours, slow to attack</option>
-                <option value="normal">Normal — balanced opponents that react to you</option>
-                <option value="hard">Hard — aggressive, forms coalitions against the leader</option>
-              </select>
-              <div className="form-hint">
-                Applies to every AI nation at once. Small nations are hard mode whatever you pick.
+                <Icon name="chevronL" size={16} />
+              </button>
+              <div className="fcarousel__dots">
+                {FEATURES.map((f, i) => (
+                  <button
+                    key={f.title}
+                    className={`fcarousel__dot ${i === slide ? 'is-on' : ''}`}
+                    onClick={() => setSlide(i)}
+                    aria-label={`Feature ${i + 1}: ${f.title}`}
+                  />
+                ))}
               </div>
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card__head">
-              <h2 className="panel-title" style={{ flex: 1 }}>
-                <Icon name="book" size={14} /> How to play
-              </h2>
-            </div>
-            <div className="howto">
-              <div className="howto__item">
-                <Icon name="clock" size={16} />
-                <span>
-                  <b>Time always runs</b> — press <span className="kbd">Space</span> to pause and issue
-                  orders, like Baldur’s Gate.
-                </span>
-              </div>
-              <div className="howto__item">
-                <Icon name="tank" size={16} />
-                <span>
-                  <b>Armies come from your land</b> — infantry eats grain, meat and water; armor needs oil,
-                  steel and minerals.
-                </span>
-              </div>
-              <div className="howto__item">
-                <Icon name="sword" size={16} />
-                <span>
-                  <b>Fight in real time</b> — battles resolve every 4 game-days; reinforce mid-fight or
-                  retreat before you are wiped.
-                </span>
-              </div>
-              <div className="howto__item">
-                <Icon name="trophy" size={16} />
-                <span>
-                  <b>Victory</b> — control 50% of territories, be the last nation standing, or lead the world at the ten-year review.
-                </span>
-              </div>
-            </div>
-
-            <div className="mt12">
-              <div className="small muted" style={{ marginBottom: 7, fontWeight: 600 }}>
-                Controls once you are in the game:
-              </div>
-              <div className="howto">
-                <div className="howto__item">
-                  <span className="kbd">Space</span>
-                  <span>Pause / resume the world — issue orders while paused</span>
-                </div>
-                <div className="howto__item">
-                  <span>
-                    <span className="kbd">1</span> <span className="kbd">2</span> <span className="kbd">3</span>
-                  </span>
-                  <span>Game speed: 1× (1 day/second), 2×, 4×</span>
-                </div>
-                <div className="howto__item">
-                  <span className="kbd">Esc</span>
-                  <span>Close dialogs or clear the selection</span>
-                </div>
-                <div className="howto__item">
-                  <span className="kbd">Click</span>
-                  <span>Click a country to inspect it; scroll to zoom, drag to pan</span>
-                </div>
-              </div>
-              <button className="btn btn--block mt12" onClick={() => setShowRules(true)}>
-                <Icon name="book" size={15} /> Read the full rules &amp; manual
+              <button
+                className="btn btn--icon btn--ghost"
+                onClick={() => setSlide((s) => (s + 1) % FEATURES.length)}
+                aria-label="Next feature"
+              >
+                <Icon name="chevronR" size={16} />
               </button>
             </div>
-          </section>
-        </div>
+          </div>
         </section>
 
-        <div className="row" style={{ justifyContent: 'center', flexDirection: 'column', gap: 8 }}>
-          <button
-            className="btn btn--primary"
-            style={{ padding: '13px 42px', fontSize: 15 }}
-            onClick={() => onStart({ country, difficulty })}
-            disabled={!country}
-          >
-            <Icon name="flag" size={17} /> GO TO WAR AS {String(country || '').toUpperCase()}
-          </button>
-          <span className="small muted">
-            {auth?.user
-              ? `Playing as ${auth.user.name} — your session and your war are kept on refresh.`
-              : auth?.checked === false
-                ? 'Checking your session…'
-                : 'An account is required to play — sign in with email or Google.'}
-          </span>
-        </div>
+        {/* ================= PLAY (entry-dependent) ================= */}
+        <section className="reveal" id="play">
+          <div className="landing-section-head">
+            <span className="idx">03</span>
+            <h2>
+              {entry === 'mp' ? 'Play with others' : entry === 'sp' ? 'Start the war' : 'Choose how to play'}
+            </h2>
+            {entry && (
+              <button className="btn btn--sm btn--ghost" onClick={() => setEntry(null)} title="Choose another mode">
+                <Icon name="chevronL" size={13} /> change
+              </button>
+            )}
+          </div>
+
+          {entry === null && (
+            <div className="entry-pick">
+              <p className="entry-pick__lead">
+                Pick your way to play — the matching form appears right here.
+              </p>
+              <ModeBlocks entry={entry} onChoose={choose} />
+            </div>
+          )}
+
+          {entry === 'sp' && (
+            <>
+              <div className="setup__grid mt8">
+                <section className="card">
+                  <div className="card__head">
+                    <h2 className="panel-title" style={{ flex: 1 }}>
+                      <Icon name="flag" size={14} /> Your nation
+                    </h2>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="country">Command this country</label>
+                    <select
+                      id="country"
+                      className="select"
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      style={{ fontSize: 15, padding: '9px 11px' }}
+                    >
+                      {byRegion.map(([region, list]) => (
+                        <optgroup key={region} label={region}>
+                          {list.map((c) => (
+                            <option key={c.name} value={c.name}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </div>
+
+                  {preview && selected && (
+                    <div className="mt12" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {/* country dossier header */}
+                      <div className="dossier-head">
+                        <span className="dossier-head__emblem">
+                          {String(selected.name)
+                            .split(' ')
+                            .map((w) => w[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="dossier-head__name">{selected.name}</div>
+                          <div className="dossier-head__sub">
+                            {selected.region || '—'} · {fmt(selected.pop)}M people · $
+                            {fmt(selected.gdp)}B GDP
+                          </div>
+                        </div>
+                        <div className="dossier-head__power">
+                          <b>{fmt(preview.mil)}</b>
+                          <span>power index</span>
+                        </div>
+                      </div>
+
+                      {/* starting garrison, drawn as bars */}
+                      <div>
+                        <div className="small muted" style={{ marginBottom: 7 }}>
+                          Starting garrison (from real armed forces)
+                        </div>
+                        <div className="gbars">
+                          {(() => {
+                            const present = UNIT_KEYS.filter((k) => preview.garrison[k] > 0)
+                            const gmax = Math.max(1, ...present.map((k) => preview.garrison[k]))
+                            return present.map((k) => (
+                              <div className="gbar" key={k}>
+                                <span className="gbar__label">
+                                  <Icon name={UNITS[k].icon} size={13} /> {UNITS[k].name}
+                                </span>
+                                <div className="gbar__track">
+                                  <div style={{ width: `${Math.max(6, (preview.garrison[k] / gmax) * 100)}%` }} />
+                                </div>
+                                <b className="gbar__val">{preview.garrison[k]}</b>
+                              </div>
+                            ))
+                          })()}
+                        </div>
+                      </div>
+
+                      {/* real inventories + production */}
+                      <div className="row row--wrap" style={{ gap: 6 }}>
+                        <span className="chip chip--info">
+                          <Icon name="users" size={12} /> {fmt(selected.personnel)}k personnel
+                        </span>
+                        {selected.tanks > 0 && (
+                          <span className="chip">
+                            <Icon name="tank" size={12} /> {fmt(selected.tanks)} tanks
+                          </span>
+                        )}
+                        {selected.aircraft > 0 && (
+                          <span className="chip">
+                            <Icon name="air" size={12} /> {fmt(selected.aircraft)} aircraft
+                          </span>
+                        )}
+                        {selected.naval > 0 && (
+                          <span className="chip">
+                            <Icon name="ship" size={12} /> {fmt(selected.naval)} ships
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="small muted" style={{ marginBottom: 5 }}>Production / month:</div>
+                        <div className="row row--wrap" style={{ gap: 6 }}>
+                          {preview.topRes.map(([k, v]) => (
+                            <span key={k} className="chip">
+                              <Icon name={RESOURCES.find((r) => r.key === k).icon} size={13} />{' '}
+                              <b className="num">{v}</b>
+                            </span>
+                          ))}
+                          {preview.topRes.length === 0 && <span className="small muted">minimal output</span>}
+                        </div>
+                      </div>
+
+                      <div className="small muted">
+                        {selected.personnel >= 1000
+                          ? 'A great power: strong garrison, but the whole world will watch your borders.'
+                          : selected.personnel >= 100
+                            ? 'A regional power: enough force to defend your borders and look for opportunities.'
+                            : 'A small nation: survive carefully — pick your wars very wisely.'}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="form-field" style={{ marginTop: 14 }}>
+                    <label htmlFor="difficulty">AI difficulty — how the other {Math.max(0, countries.length - 1)} nations play</label>
+                    <select
+                      id="difficulty"
+                      className="select"
+                      value={difficulty}
+                      onChange={(e) => setDifficulty(e.target.value)}
+                      style={{ fontSize: 14, padding: '9px 11px' }}
+                    >
+                      <option value="easy">Easy — passive neighbours, slow to attack</option>
+                      <option value="normal">Normal — balanced opponents that react to you</option>
+                      <option value="hard">Hard — aggressive, forms coalitions against the leader</option>
+                    </select>
+                    <div className="form-hint">
+                      Applies to every AI nation at once. Small nations are hard mode whatever you pick.
+                    </div>
+                  </div>
+                </section>
+
+                <section className="card">
+                  <div className="card__head">
+                    <h2 className="panel-title" style={{ flex: 1 }}>
+                      <Icon name="book" size={14} /> How to play
+                    </h2>
+                  </div>
+                  <div className="howto">
+                    <div className="howto__item">
+                      <Icon name="clock" size={16} />
+                      <span>
+                        <b>Time always runs</b> — press <span className="kbd">Space</span> to pause and issue
+                        orders, like Baldur’s Gate.
+                      </span>
+                    </div>
+                    <div className="howto__item">
+                      <Icon name="tank" size={16} />
+                      <span>
+                        <b>Armies come from your land</b> — infantry eats grain, meat and water; armor needs oil,
+                        steel and minerals.
+                      </span>
+                    </div>
+                    <div className="howto__item">
+                      <Icon name="sword" size={16} />
+                      <span>
+                        <b>Fight in real time</b> — battles resolve every 4 game-days; reinforce mid-fight or
+                        retreat before you are wiped.
+                      </span>
+                    </div>
+                    <div className="howto__item">
+                      <Icon name="trophy" size={16} />
+                      <span>
+                        <b>Victory</b> — control 50% of territories, be the last nation standing, or lead the
+                        world at the ten-year review.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt12">
+                    <div className="small muted" style={{ marginBottom: 7, fontWeight: 600 }}>
+                      Controls once you are in the game:
+                    </div>
+                    <div className="howto">
+                      <div className="howto__item">
+                        <span className="kbd">Space</span>
+                        <span>Pause / resume the world — issue orders while paused</span>
+                      </div>
+                      <div className="howto__item">
+                        <span>
+                          <span className="kbd">1</span> <span className="kbd">2</span> <span className="kbd">3</span>
+                        </span>
+                        <span>Game speed: 1× (1 day/second), 2×, 4×</span>
+                      </div>
+                      <div className="howto__item">
+                        <span className="kbd">Esc</span>
+                        <span>Close dialogs or clear the selection</span>
+                      </div>
+                      <div className="howto__item">
+                        <span className="kbd">Click</span>
+                        <span>Click a country to inspect it; scroll to zoom, drag to pan</span>
+                      </div>
+                    </div>
+                    <button className="btn btn--block mt12" onClick={() => setShowRules(true)}>
+                      <Icon name="book" size={15} /> Read the full rules &amp; manual
+                    </button>
+                  </div>
+                </section>
+              </div>
+
+              <div className="row" style={{ justifyContent: 'center', flexDirection: 'column', gap: 8 }}>
+                <button
+                  className="btn btn--primary"
+                  style={{ padding: '13px 42px', fontSize: 15 }}
+                  onClick={() => onStart({ country, difficulty })}
+                  disabled={!country}
+                >
+                  <Icon name="flag" size={17} /> GO TO WAR AS {String(country || '').toUpperCase()}
+                </button>
+                <span className="small muted">
+                  {auth?.user
+                    ? `Playing as ${auth.user.name} — your session and your war are kept on refresh.`
+                    : auth?.checked === false
+                      ? 'Checking your session…'
+                      : 'An account is required to play — sign in with email or Google.'}
+                </span>
+              </div>
+            </>
+          )}
+
+          {entry === 'mp' && (
+            <div className="mt8">
+              <p className="small muted" style={{ maxWidth: 640, marginTop: 0 }}>
+                Create a game and share the invite link — or jump into a public one. Everyone plays
+                the same live world, each from their own home: pause is shared, and time only
+                resumes when nobody is holding it.
+              </p>
+              <MultiplayerLobby countries={countries} auth={auth} onOpenAuth={onOpenAuth} />
+            </div>
+          )}
+        </section>
+
+        {/* ================= RANKINGS ================= */}
+        <section className="reveal" id="rankings">
+          <div className="landing-section-head">
+            <span className="idx">04</span>
+            <h2>Rankings</h2>
+          </div>
+          <p className="small muted mt4" style={{ maxWidth: 640 }}>
+            Leaderboards across every recorded war — best commanders, most successful nations
+            and the full match archive.
+          </p>
+          <div className="mt8">
+            <Rankings />
+          </div>
+        </section>
+
+        {/* ================= FOOTER ================= */}
+        <footer className="lfoot">
+          <span>HEGEMON — real-time world strategy on real data</span>
+          <span className="lfoot__sep">·</span>
+          <span>World Bank / IISS / FAO / EIA open sources</span>
+          <span className="lfoot__sep">·</span>
+          <a href="https://github.com/VABISMO/hegemon" target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
+          <span className="lfoot__sep">·</span>
+          <span>CC BY-NC-SA 4.0</span>
+        </footer>
       </div>
 
       {showRules && (

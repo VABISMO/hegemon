@@ -64,7 +64,7 @@ function clone(s) {
     aiNext: { ...s.aiNext },
     income: Object.fromEntries(Object.entries(s.income).map(([k, v]) => [k, { ...v }])),
     autoPause: { ...s.autoPause },
-    clock: { ...s.clock },
+    clock: { ...s.clock, holds: [...(s.clock.holds || [])] }, // holds is mutable — never share the array
   }
 }
 
@@ -79,12 +79,14 @@ function pushLog(s, kind, text, playerId = null) {
  * simultaneous battles never overwrite each other.
  */
 function pushReport(s, rep) {
-  rep.human = rep.attacker === s.humanId || rep.defender === s.humanId
+  // a report is "human" when any human power took part (multiplayer: not
+  // just the first human) and pauses attributed to that player
+  const involved = [rep.attacker, rep.defender].find((id) => s.players[id] && !s.players[id].isAI)
+  rep.human = involved !== undefined
   s.reportQueue.push(rep)
   if (s.reportQueue.length > 20) s.reportQueue.shift()
   if (rep.human && s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
-    s.clock.speed = 0
-    s.clock.pausedBy = 'report'
+    pauseFor(s, 'report', involved)
   }
 }
 
@@ -169,7 +171,7 @@ export function createGame({ country, difficulty = 'normal', data }) {
   const state = {
     players,
     territories,
-    clock: { day: 0, speed: 1, pausedBy: null },
+    clock: { day: 0, speed: 1, pausedBy: null, holds: [] },
     autoPause: { ...AUTO_PAUSE_DEFAULT },
     orders: [],
     battles: {},
@@ -209,6 +211,27 @@ export function createGame({ country, difficulty = 'normal', data }) {
  * @param {Array<object>} [freshData] current country dataset
  * @returns {object} the same save, migrated
  */
+/**
+ * Multiplayer join: hand an AI nation over to a human player.
+ * @param {object} s game state
+ * @param {string} country nation to take over (must be AI-held and unclaimed)
+ * @returns {object} new game state (unchanged if invalid or already taken)
+ */
+export function addHuman(s, country) {
+  const p = s.players.find((x) => x.name === country)
+  if (!p || !p.isAI || s.winner !== null) return s
+  const n = clone(s)
+  n.players[p.id].isAI = false
+  delete n.aiNext[p.id]
+  pushLog(n, 'system', `⚑ ${country} is now commanded by a human player.`, p.id)
+  return n
+}
+
+/** Player ids of every human-controlled power (multiplayer aware). */
+export function humanIdsOf(s) {
+  return s.players.filter((p) => !p.isAI).map((p) => p.id)
+}
+
 export function migrateSave(saved, freshData) {
   if (!saved?.territories) return saved
   const fresh = new Map((freshData || []).map((d) => [d.name, d]))
@@ -229,6 +252,8 @@ export function migrateSave(saved, freshData) {
       t.arsenalMax = { ...t.arsenal }
     }
   }
+  // shared pause holds (multiplayer feature added after old saves)
+  if (saved.clock && !Array.isArray(saved.clock.holds)) saved.clock.holds = []
   // battle history + per-side supply spend (features added after old saves)
   if (!Array.isArray(saved.history)) saved.history = []
   for (const b of Object.values(saved.battles || {})) {
@@ -597,9 +622,10 @@ export function startAttackFor(s, from, to, commitment, playerId) {
  * @param {string} id battle id (`from>to`)
  * @returns {object} new game state
  */
-export function abandonAttack(s, id) {
+export function abandonAttack(s, id, playerId = null) {
   const bt = s.battles[id]
   if (!bt || bt.state !== 'active' || s.winner !== null) return s
+  if (playerId !== null && bt.attacker !== playerId) return s
   const n = clone(s)
   const b = n.battles[id]
   b.state = 'done'
@@ -623,9 +649,10 @@ export function abandonAttack(s, id) {
  * @param {string} toTerritory friendly retreat destination
  * @returns {object} new game state
  */
-export function withdrawDefense(s, id, toTerritory) {
+export function withdrawDefense(s, id, toTerritory, playerId = null) {
   const bt = s.battles[id]
   if (!bt || bt.state !== 'active' || s.winner !== null) return s
+  if (playerId !== null && bt.defender !== playerId) return s
   const b0 = s.battles[id]
   const dest = s.territories[toTerritory]
   if (!dest || dest.owner !== b0.defender) return s
@@ -656,13 +683,11 @@ function triggerAutoPause(s, event, attackerId, defenderId) {
   const humanIds = s.players.filter((p) => !p.isAI).map((p) => p.id)
   if (event === 'battleStart') {
     if (s.autoPause.underAttack && humanIds.includes(defenderId)) {
-      s.clock.speed = 0
-      s.clock.pausedBy = 'attack'
+      pauseFor(s, 'attack', defenderId)
       return
     }
     if (s.autoPause.myBattle && humanIds.includes(attackerId)) {
-      s.clock.speed = 0
-      s.clock.pausedBy = 'battle'
+      pauseFor(s, 'battle', attackerId)
     }
   }
 }
@@ -714,7 +739,7 @@ export function tick(s, dtDays) {
       const dest = nearestOwned(n, o.territory, o.owner) ?? null
       if (dest) {
         n.territories[dest].army[o.unit] += 1
-        if (o.owner === humanId(n) && n.autoPause.queueDone) pauseFor(n, 'queue')
+        if (!n.players[o.owner].isAI && n.autoPause.queueDone) pauseFor(n, 'queue', o.owner)
       } else {
         pushLog(n, 'system', `A ${UNITS[o.unit].name} unit was lost: no territory left to deploy`, o.owner)
       }
@@ -723,7 +748,7 @@ export function tick(s, dtDays) {
       if (t && t.owner === o.owner) {
         t[o.up] = 1
         pushLog(n, 'recruit', `${UPGRADES[o.up].icon} ${UPGRADES[o.up].name} completed in ${o.territory}`, o.owner)
-        if (o.owner === humanId(n) && n.autoPause.queueDone) pauseFor(n, 'queue')
+        if (!n.players[o.owner].isAI && n.autoPause.queueDone) pauseFor(n, 'queue', o.owner)
       }
     } else if (o.kind === 'move') {
       resolveArrival(n, o)
@@ -735,14 +760,14 @@ export function tick(s, dtDays) {
         t.arsenal[o.tier] += 1
         t.arsenalMax[o.tier] += 1 // produced stock raises the restock ceiling
         pushLog(n, 'recruit', `🚀 ${MISSILE_TIERS[o.tier].name} production complete in ${o.territory}`, o.owner)
-        if (o.owner === humanId(n) && n.autoPause.queueDone) pauseFor(n, 'queue')
+        if (!n.players[o.owner].isAI && n.autoPause.queueDone) pauseFor(n, 'queue', o.owner)
       }
     } else if (o.kind === 'bmdBuild') {
       const t = n.territories[o.territory]
       if (t && t.owner === o.owner) {
         t.bmd = Math.min(BMD_MAX, (t.bmd || 0) + 1)
         pushLog(n, 'recruit', `🛡 Missile defence upgraded to level ${t.bmd} in ${o.territory}`, o.owner)
-        if (o.owner === humanId(n) && n.autoPause.queueDone) pauseFor(n, 'queue')
+        if (!n.players[o.owner].isAI && n.autoPause.queueDone) pauseFor(n, 'queue', o.owner)
       }
     }
   }
@@ -776,9 +801,21 @@ export function tick(s, dtDays) {
   return n
 }
 
-function pauseFor(n, by) {
+/**
+ * Freeze the world for a reason, attributed to a player when known.
+ * Holds are the multiplayer pause model: time resumes only when no
+ * hold remains (`clock.holds = [{ by, reason }]`).
+ * @param {object} n game state (mutated)
+ * @param {string} by pause reason (banner key)
+ * @param {number|null} playerId player the pause belongs to
+ */
+function pauseFor(n, by, playerId = null) {
   n.clock.speed = 0
   n.clock.pausedBy = by
+  if (!Array.isArray(n.clock.holds)) n.clock.holds = []
+  if (!n.clock.holds.some((h) => h.by === playerId && h.reason === by)) {
+    n.clock.holds.push({ by: playerId, reason: by })
+  }
 }
 
 function resolveArrival(n, o) {
@@ -1047,6 +1084,21 @@ function handleElimination(n, playerId) {
 
 export function trade(s, resKey, dir, amount) {
   const p = s.players.find((x) => !x.isAI && !x.eliminated) || s.players[0]
+  return tradeFor(s, resKey, dir, amount, p.id)
+}
+
+/**
+ * Market trade on behalf of a specific player (multiplayer).
+ * @param {object} s game state
+ * @param {string} resKey resource key
+ * @param {'buy'|'sell'} dir direction
+ * @param {number} amount units
+ * @param {number} playerId acting player
+ * @returns {object} new game state
+ */
+export function tradeFor(s, resKey, dir, amount, playerId) {
+  const p = s.players[playerId]
+  if (!p || p.isAI || p.eliminated) return s
   const price = MARKET_PRICES[resKey]
   if (!price || s.winner !== null || amount <= 0) return s
   // sanctioned nations struggle to trade on world markets
@@ -1264,16 +1316,48 @@ export function select(s, name) {
   return { ...s, selected: name }
 }
 
-export function setSpeed(s, speed, by = 'manual') {
+/**
+ * Change the world speed as `playerId` (default: the single human, so
+ * solo play behaves exactly as before). Pausing adds the player's hold;
+ * resuming releases only that player's holds — the world stays frozen
+ * while any other player still holds the pause.
+ * @param {object} s game state
+ * @param {number} speed 0 pauses, 1/2/4 resume at that speed
+ * @param {string} by pause reason for the banner
+ * @param {number} playerId acting player
+ * @returns {object} new game state
+ */
+export function setSpeed(s, speed, by = 'manual', playerId = s.humanId) {
   const n = clone(s)
-  n.clock.speed = speed
-  n.clock.pausedBy = speed === 0 ? by : null
+  if (!Array.isArray(n.clock.holds)) n.clock.holds = []
+  if (speed === 0) {
+    if (!n.clock.holds.some((h) => h.by === playerId && h.reason === by)) {
+      n.clock.holds.push({ by: playerId, reason: by })
+    }
+    n.clock.speed = 0
+    n.clock.pausedBy = by
+    return n
+  }
+  n.clock.holds = n.clock.holds.filter((h) => h.by !== playerId)
+  if (n.clock.holds.length === 0) {
+    n.clock.speed = speed
+    n.clock.pausedBy = null
+  } else {
+    // somebody else still holds the pause: stay frozen, show their reason
+    n.clock.speed = 0
+    n.clock.pausedBy = n.clock.holds[0].reason
+  }
   return n
 }
 
-export function togglePause(s, by = 'manual') {
-  if (s.clock.speed !== 0) return setSpeed(s, 0, by)
-  return setSpeed(s, 1, null)
+/**
+ * Toggle the pause as `playerId`. Nobody can unpause while another
+ * player's hold is still active (multiplayer shared pause).
+ */
+export function togglePause(s, by = 'manual', playerId = s.humanId) {
+  const iHold = Array.isArray(s.clock.holds) && s.clock.holds.some((h) => h.by === playerId)
+  if (s.clock.speed !== 0 && !iHold) return setSpeed(s, 0, by, playerId)
+  return setSpeed(s, 1, by, playerId)
 }
 
 export function setAutoPause(s, opts) {
@@ -1291,9 +1375,17 @@ export function advanceReport(s, close = false) {
   const n = clone(s)
   if (close) n.reportQueue = []
   else n.reportQueue.shift()
-  if (n.reportQueue.length === 0 && n.clock.pausedBy === 'report') {
-    n.clock.speed = 1
-    n.clock.pausedBy = null
+  if (n.reportQueue.length === 0) {
+    if (!Array.isArray(n.clock.holds)) n.clock.holds = []
+    n.clock.holds = n.clock.holds.filter((h) => h.reason !== 'report')
+    if (n.clock.pausedBy === 'report') {
+      if (n.clock.holds.length === 0) {
+        n.clock.speed = 1
+        n.clock.pausedBy = null
+      } else {
+        n.clock.pausedBy = n.clock.holds[0].reason
+      }
+    }
   }
   return n
 }

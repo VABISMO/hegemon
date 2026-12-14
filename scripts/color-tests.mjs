@@ -11,7 +11,7 @@
 // Run: node scripts/color-tests.mjs
 // ============================================================
 
-import { YOU_COLOR, NEUTRAL_COLOR, AI_CLASSES, BORDER_DASHES, playerColor, playerPattern } from '../src/ui/colors.js'
+import { YOU_COLOR, NEUTRAL_COLOR, AI_CLASSES, BORDER_DASHES, playerColor, playerPattern, setViewer } from '../src/ui/colors.js'
 
 // ---------- colour maths ----------
 
@@ -129,10 +129,24 @@ for (let i = 0; i < 40; i++) {
     console.log(`  ✗ consecutive indices ${i}/${i + 1} share a colour`)
   }
 }
+// viewer semantics: YOUR seat is red, every other power — AI or human —
+// keeps its palette colour (multiplayer puts several humans on one map)
+setViewer(7)
 checks++
-if (playerColor({ isAI: false }) !== YOU_COLOR) {
+if (playerColor({ id: 7, isAI: false, colorIdx: 5 }) !== YOU_COLOR) {
   failures++
-  console.log('  ✗ human player is not red')
+  console.log('  ✗ own player (viewer seat) is not red')
+}
+checks++
+if (playerColor({ id: 8, isAI: false, colorIdx: 5 }) === YOU_COLOR) {
+  failures++
+  console.log('  ✗ another human renders as the viewer')
+}
+setViewer(null)
+checks++
+if (playerColor({ isAI: false, colorIdx: 5 }) === YOU_COLOR) {
+  failures++
+  console.log('  ✗ a seatless player renders as the viewer')
 }
 
 console.log(`  ${colors.length} colours × ${VISIONS.length} vision types = ${checks} checks`)

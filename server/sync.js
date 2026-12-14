@@ -62,6 +62,12 @@ const WB_ALIAS = {
   'Venezuela, RB': 'Venezuela, RB',
 }
 
+/**
+ * Fetch a World Bank API path and return its data rows, retrying with backoff when a request fails.
+ * @param {string} pathname path appended to the World Bank API base URL
+ * @param {number} tries attempts before giving up (optional, defaults to 3)
+ * @returns {Promise<Array>} the `data` array of the World Bank JSON payload (throws the last error if every attempt fails)
+ */
 export async function fetchWB(pathname, tries = 3) {
   let lastErr
   for (let attempt = 0; attempt < tries; attempt++) {
@@ -82,6 +88,12 @@ export async function fetchWB(pathname, tries = 3) {
   throw lastErr
 }
 
+/**
+ * Pull live World Bank indicators and build per-country update documents, keeping the store's previous values when a batch fails.
+ * @param {Array<object>} countries current country records, used to map our names to ISO3 codes
+ * @param {Array<string>} log progress and warning messages are appended here
+ * @returns {Promise<Array<object>>} partial documents with the newest value per field, full year histories and `_sources` provenance
+ */
 export async function syncWorldBank(countries, log) {
   // 1. WB country catalogue -> name/iso3 lookup
   const catalogue = await fetchWB('/country?format=json&per_page=400')
@@ -177,6 +189,11 @@ export async function syncWorldBank(countries, log) {
   return docs
 }
 
+/**
+ * Run a full data sync: seed the store from the bundled snapshot when empty, merge live World Bank figures, and record run metadata.
+ * @param {object} opts options (defaults to `{}`); `verbose` prints the run log to the console
+ * @returns {Promise<object>} metadata (`syncedAt`, `durationMs`, `store`, `liveSources`, `countries`, `providers`) plus the `log` messages; a failed live merge is logged rather than thrown
+ */
 export async function runSync({ verbose = true } = {}) {
   const log = []
   const t0 = Date.now()

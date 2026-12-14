@@ -4,7 +4,7 @@ import { ResIcon, fmt } from '../../ui/bits.jsx'
 import { UNITS, UNIT_KEYS, armyCount, armyValue } from '../../game/units.js'
 import { RESOURCES, RESOURCE_KEYS, countryIncome, milPower } from '../../game/formulas.js'
 import { neighborsOf } from '../../game/geo.js'
-import { select, estimateAttack, defenseBonus } from '../../game/engine.js'
+import { estimateAttack, defenseBonus } from '../../game/engine.js'
 import { playerColor, territoryColor, NEUTRAL_COLOR } from '../../ui/colors.js'
 import { Sparkline } from '../../ui/Sparkline.jsx'
 import { blocsOf } from '../../game/alliances.js'
@@ -97,7 +97,7 @@ export default function IntelPanel({ game, human, ui, setUi, dispatch }) {
               className="btn btn--ghost"
               style={{ width: '100%', justifyContent: 'space-between' }}
               onClick={() => {
-                dispatch((g) => select(g, t.name))
+                dispatch({ type: 'select', name: t.name })
                 setUi((u) => ({ ...u, tab: 'intel' }))
               }}
             >
@@ -477,7 +477,7 @@ function Dossier({ t, game, human, dispatch, setUi }) {
                 <button
                   key={n}
                   className="btn btn--sm"
-                  onClick={() => dispatch((g) => select(g, n))}
+                  onClick={() => dispatch({ type: 'select', name: n })}
                   title={`${n} — ${o ? o.name : 'Neutral'} · ${armyCount(x.army)} units`}
                 >
                   <span className="owner-dot" style={{ background: o ? playerColor(o) : NEUTRAL_COLOR }} />
@@ -598,7 +598,7 @@ function Rankings({ game, setUi, dispatch }) {
   )
 
   const jump = (t) => {
-    dispatch((g) => select(g, t.name))
+    dispatch({ type: 'select', name: t.name })
     setUi((u) => ({ ...u, tab: 'intel' }))
   }
 

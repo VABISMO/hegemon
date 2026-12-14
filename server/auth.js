@@ -77,6 +77,11 @@ function rateLimit(ip, id) {
 // ------------------------------------------------------------
 // helpers
 // ------------------------------------------------------------
+/**
+ * Parse an HTTP `Cookie` header into a name-to-value object.
+ * @param {string} header raw `Cookie` header value (absent header yields an empty object)
+ * @returns {object} URL-decoded cookie values by name
+ */
 export function parseCookies(header) {
   const out = {}
   if (!header) return out
@@ -102,6 +107,11 @@ function clearSessionCookie(res) {
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex')
 
+/**
+ * Shape a user record for API responses, omitting the password hash and other private fields.
+ * @param {object} u user record (falsy input returns null)
+ * @returns {object|null} `{ id, name, email, provider, createdAt }`
+ */
 export function publicUser(u) {
   if (!u) return null
   return { id: u.id, name: u.name, email: u.email, provider: u.provider, createdAt: u.createdAt }
@@ -120,6 +130,11 @@ async function createSession(req, res, user) {
   return publicUser(user)
 }
 
+/**
+ * Resolve the signed-in user from the request's session cookie.
+ * @param {object} req HTTP request (reads its `cookie` header)
+ * @returns {Promise<object|null>} the user record, or null when the session is missing, expired or matches no existing user
+ */
 export async function currentUser(req) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE]
   if (!token) return null
@@ -177,7 +192,12 @@ function send(res, status, obj) {
   res.end(JSON.stringify(obj))
 }
 
-function sameOrigin(req) {
+/**
+ * Check that the request's `Origin` header matches the host header it arrived on.
+ * @param {object} req HTTP request
+ * @returns {boolean} true when same-origin, or when no Origin was sent at all
+ */
+export function sameOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return true // same-origin fetches may omit it; header check still applies
   try {
@@ -188,7 +208,8 @@ function sameOrigin(req) {
   }
 }
 
-function hasCsrfHeader(req) {
+/** Does the request carry the custom `X-Requested-With: hegemon` header required on every auth mutation? */
+export function hasCsrfHeader(req) {
   return req.headers['x-requested-with'] === 'hegemon'
 }
 
@@ -269,6 +290,15 @@ async function logout(req, res) {
 // ------------------------------------------------------------
 // router — returns true when the request was handled
 // ------------------------------------------------------------
+/**
+ * Route `/api/auth/*` requests: serve `config`/`me`, enforce CSRF checks on mutations, and dispatch register/login/google/logout.
+ * @param {object} req HTTP request
+ * @param {object} res HTTP response
+ * @param {string} pathname request path (anything outside `/api/auth/` is not handled and returns false)
+ * @param {object|null} body parsed JSON request body (null for GETs)
+ * @param {string} ip client address, used for rate limiting
+ * @returns {Promise<boolean>} true when the request was handled
+ */
 export async function handleAuth(req, res, pathname, body, ip) {
   if (!pathname.startsWith('/api/auth/')) return false
   const action = pathname.slice('/api/auth/'.length)
