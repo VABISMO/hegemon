@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icons.jsx'
 import { fmt } from '../ui/bits.jsx'
 import { playerColor, territoryColor, playerPattern, NEUTRAL_COLOR } from '../ui/colors.js'
 import { MISSILE_TIERS, MISSILE_TIERS_LIST } from '../game/missiles.js'
+import { basesIn } from '../game/bases.js'
 
 // owner colours now come from ui/colors.js (one palette per real nation)
 const NEUTRAL_FILL = '#2a3348'
@@ -348,6 +349,7 @@ export default function WorldMap({ game, human, ui, setUi, dispatch }) {
             const visible = AREAS[name] * t.k * t.k >= badgeThreshold
             const count = armyCount(terr.army)
             const pip = pendingByTerr[name] || 0
+            const hostBases = basesIn(name).length
             const m = meta.out[name] || { top: [], units: [] }
 
             // composition pills: always when the stack is mixed / motorized, or zoomed in
@@ -431,6 +433,25 @@ export default function WorldMap({ game, human, ui, setUi, dispatch }) {
                     <circle r="6.5" fill="#0d1626" stroke="#f5a524" strokeWidth="1.4" />
                     <text className="army-badge__text" fontSize="8.5" fill="#f5a524" y="0.5">
                       {pip}
+                    </text>
+                  </g>
+                )}
+
+                {/* foreign bases hosted here (forward presence) */}
+                {visible && hostBases > 0 && (
+                  <g transform={`translate(0,${showPills ? 31 : 17})`}>
+                    <title>
+                      {basesIn(name)
+                        .map((b) => `${b.owner} — ${b.loc}`)
+                        .join('\n')}
+                    </title>
+                    <rect x={-12} y={-7} width={24} height={14} rx={4} fill="#0d1626" stroke="#f5a524" strokeWidth="1.2" />
+                    <Icon name="flag" size={10} x={-9} y={-5} style={{ color: '#f5a524' }} />
+                    <text
+                      className="army-badge__text" fontSize="9.5" fill="#f5a524"
+                      style={{ textAnchor: 'end' }} x={9} y={3.5}
+                    >
+                      {hostBases}
                     </text>
                   </g>
                 )}
@@ -538,6 +559,15 @@ export default function WorldMap({ game, human, ui, setUi, dispatch }) {
               <span className="small muted">no significant output</span>
             )}
           </div>
+
+          {basesIn(hoverT.name).length > 0 && (
+            <div className="map-tooltip__row">
+              <span>Foreign bases</span>
+              <b style={{ color: '#f5a524' }}>
+                {[...new Set(basesIn(hoverT.name).map((b) => b.owner))].join(' · ')}
+              </b>
+            </div>
+          )}
 
           <div className="map-tooltip__label">Armed forces (real)</div>
           <div className="map-tooltip__res">
