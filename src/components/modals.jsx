@@ -28,23 +28,24 @@ function Modal({ title, icon, onClose, children, footer, wide }) {
 // ------------------------------------------------------------
 // Battle report (auto-shown when a battle ends)
 // ------------------------------------------------------------
-export function ReportModal({ game, dispatch, multi }) {
-  const queue = game.reportQueue || []
+export function ReportModal({ game, dispatch, human }) {
+  // ONLY battles you take part in reach your screen — other commanders'
+  // (and AI vs AI) reports live in their own queues / the battle history
+  const mine = (r) => human && (r.attacker === human.id || r.defender === human.id)
+  const queue = (game.reportQueue || []).filter(mine)
   const r = queue[0]
   const auto = !!game.autoPause.autoPass
   const total = queue.length
 
-  // auto-pass: each report shows ~1.5s, then the next one slides in;
-  // time resumes by itself when the queue is empty
+  // auto-pass: each of YOUR reports shows ~1.5s, then the next one slides
+  // in; the action pops only your entries so other players are untouched
   useEffect(() => {
-    // multiplayer: every client would auto-advance the SHARED queue at
-    // once (reports would vanish in a blink) — dismissal stays manual
-    if (!auto || !r || multi) return
+    if (!auto || !r) return
     const id = setTimeout(() => dispatch({ type: 'advanceReport' }), 1500)
     return () => clearTimeout(id)
-  }, [auto, r, multi, dispatch])
+  }, [auto, r, dispatch])
 
-  if (!r) return null
+  if (!r) return null // nothing of mine → nothing to show
   const att = game.players[r.attacker]
   const def = game.players[r.defender]
   const won = r.winner === 'attacker'

@@ -409,20 +409,33 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; letter-spac
    Floating dialogs (attack / move) over the map
    ============================================================ */
 .cmd-panel {
-  position: absolute; left: 12px; bottom: 132px; z-index: 20; width: 348px;
+  /* bottom-anchored over the map (covering the legend if needed): the
+     full panel is visible without scrolling on normal screens; the cap
+     only engages on very short windows */
+  position: absolute; left: 12px; bottom: 14px; z-index: 20; width: 348px;
   background: rgba(13, 21, 36, 0.97); border: 1px solid var(--line);
-  border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden;
+  border-radius: var(--r); box-shadow: var(--shadow);
+  max-height: calc(100% - 64px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
   animation: riseIn 0.16s ease-out;
 }
+.cmd-panel::-webkit-scrollbar { width: 8px; }
+.cmd-panel::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.cmd-panel::-webkit-scrollbar-track { background: transparent; }
+/* the head stays put while the body scrolls */
+.cmd-panel__head { position: sticky; top: 0; z-index: 2; }
 @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } }
 .cmd-panel__head {
-  display: flex; align-items: center; gap: 8px; padding: 10px 13px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   background: var(--panel-2); border-bottom: 1px solid var(--line);
   font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.04em;
 }
 .cmd-panel__head .btn { margin-left: auto; }
-.cmd-panel__body { padding: 12px 13px; display: flex; flex-direction: column; gap: 10px; }
-.cmd-panel__foot { padding: 10px 13px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+.cmd-panel__body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cmd-panel__foot { padding: 9px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
 
 .stepper { display: flex; align-items: center; gap: 6px; background: #0d1626; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 6px; }
 .stepper__label { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); }

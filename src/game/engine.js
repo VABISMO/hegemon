@@ -80,12 +80,15 @@ function pushLog(s, kind, text, playerId = null) {
  */
 function pushReport(s, rep) {
   // a report is "human" when any human power took part (multiplayer: not
-  // just the first human) and pauses attributed to that player
+  // just the first human) and pauses attributed to that player.
+  // AI-vs-AI battles never reach the modal — the battle history already
+  // records them and nobody is meant to read them.
   const involved = [rep.attacker, rep.defender].find((id) => s.players[id] && !s.players[id].isAI)
   rep.human = involved !== undefined
+  if (!rep.human) return
   s.reportQueue.push(rep)
   if (s.reportQueue.length > 20) s.reportQueue.shift()
-  if (rep.human && s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
+  if (s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
     pauseFor(s, 'report', involved)
   }
 }
@@ -1509,14 +1512,31 @@ export function setAutoPause(s, opts) {
  * @param {boolean} close clear the whole queue instead of one entry
  * @returns {object} new game state
  */
-export function advanceReport(s, close = false) {
+/**
+ * Advance (or clear) the battle-report queue; resumes time when empty.
+ * In multiplayer `mineId` scopes the dismissal to one commander's
+ * reports — you never pop somebody else's, and your pause hold is only
+ * released when YOUR reports are gone.
+ * @param {object} s game state
+ * @param {boolean} close clear the whole queue instead of one entry
+ * @param {number|null} mineId acting player (null = everything, solo)
+ * @returns {object} new game state
+ */
+export function advanceReportFor(s, close = false, mineId = null) {
   const n = clone(s)
-  if (close) n.reportQueue = []
-  else n.reportQueue.shift()
-  if (n.reportQueue.length === 0) {
+  const mine = (r) => mineId === null || r.attacker === mineId || r.defender === mineId
+  if (close) n.reportQueue = n.reportQueue.filter((r) => !mine(r))
+  else {
+    const i = n.reportQueue.findIndex(mine)
+    if (i >= 0) n.reportQueue.splice(i, 1)
+    else if (n.reportQueue.length > 0) n.reportQueue.shift()
+  }
+  const mineLeft = n.reportQueue.some(mine)
+  if (!mineLeft) {
     if (!Array.isArray(n.clock.holds)) n.clock.holds = []
-    n.clock.holds = n.clock.holds.filter((h) => h.reason !== 'report')
-    if (n.clock.pausedBy === 'report') {
+    const before = n.clock.holds.length
+    n.clock.holds = n.clock.holds.filter((h) => !(h.reason === 'report' && (mineId === null || h.by === mineId)))
+    if (n.clock.pausedBy === 'report' && n.clock.holds.length !== before) {
       if (n.clock.holds.length === 0) {
         n.clock.speed = 1
         n.clock.pausedBy = null
@@ -1526,6 +1546,11 @@ export function advanceReport(s, close = false) {
     }
   }
   return n
+}
+
+/** Solo-play alias: dismiss everything (the queue only holds your reports). */
+export function advanceReport(s, close = false) {
+  return advanceReportFor(s, close, null)
 }
 
 // ------------------------------------------------------------

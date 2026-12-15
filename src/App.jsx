@@ -591,7 +591,9 @@ export default function App() {
         </span>
       </div>
 
-      {(view.reportQueue?.length || 0) > 0 && <ReportModal game={view} dispatch={dispatch} multi={!!mp} />}
+      {(view.reportQueue?.length || 0) > 0 && (
+        <ReportModal game={view} dispatch={dispatch} human={human} />
+      )}
       {view.winner !== null && (
         <VictoryModal
           game={view}

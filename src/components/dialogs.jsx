@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icons.jsx'
 import { CostList, ResIcon, fmt } from '../ui/bits.jsx'
 import { UNITS, UNIT_KEYS, armyCount } from '../game/units.js'
 import { estimateAttack, travelDays, autoCommitForce } from '../game/engine.js'
-import { marchCost, battleRoundCost, shortOf } from '../game/logistics.js'
+import { marchCost, shortOf } from '../game/logistics.js'
 import { RESOURCE_MAP } from '../game/formulas.js'
 import { relationBetween } from '../game/alliances.js'
 import { isLandlocked } from '../game/geo.js'
@@ -62,7 +62,6 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
   )
   const oddsCls = odds >= 0.7 ? 'odds__val--good' : odds >= 0.4 ? 'odds__val--mid' : 'odds__val--bad'
   const defBonus = Math.round((0.15 + (dst.fort ? 0.25 : 0)) * 100)
-  const burn = battleRoundCost(commit)
   const battleHere = Object.values(game.battles).some((b) => b.state === 'active' && b.to === to)
   const noSea = isLandlocked(to)
   const humanHome = game.players.find((p) => !p.isAI)?.home
@@ -155,13 +154,6 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
           <b className="num">{staying}</b>
         </div>
 
-        <div>
-          <div className="small dim" style={{ marginBottom: 4 }}>
-            Supplies burnt per round (4 game-days):
-          </div>
-          <SupplyLine cost={burn} res={human?.res} />
-        </div>
-
         <div className="odds">
           <Icon name="target" size={20} className={odds >= 0.7 ? 'ok' : odds >= 0.4 ? 'warn' : 'danger'} />
           <div>
@@ -170,14 +162,6 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
           </div>
         </div>
 
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <span className="chip chip--danger">
-            <Icon name="clock" size={12} /> battle starts now
-          </span>
-          <span className="chip">
-            <Icon name="info" size={12} /> rounds resolve while time runs
-          </span>
-        </div>
       </div>
 
       <div className="cmd-panel__foot">

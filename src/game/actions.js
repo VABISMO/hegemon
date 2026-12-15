@@ -14,7 +14,7 @@ import {
   queueRecruitFor, queueUpgradeFor, queueMoveFor, startAttackFor,
   abandonAttack, withdrawDefense, queueMissileFor,
   queueMissileBuildFor, queueBmdBuildFor, tradeFor,
-  advanceReport, setAutoPause, setSpeed, togglePause,
+  advanceReportFor, setAutoPause, setSpeed, togglePause,
 } from './engine.js'
 
 const isStr = (v, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max
@@ -48,8 +48,8 @@ const ACTIONS = {
     isStr(a.res, 16) && (a.dir === 'buy' || a.dir === 'sell') && isAmount(a.amount)
       ? tradeFor(s, a.res, a.dir, a.amount, me)
       : null,
-  // report queue is shared: whoever dismisses pops the front entry
-  advanceReport: (s, _me, a) => advanceReport(s, !!a.close),
+  // report queue is shared but each commander only dismisses THEIRS
+  advanceReport: (s, me, a) => advanceReportFor(s, !!a.close, me),
   // auto-pause settings are a shared world setting (v1)
   setAutoPause: (s, _me, a) => (a.opts && typeof a.opts === 'object' ? setAutoPause(s, a.opts) : null),
   // shared pause: each player holds/releases their own pause
