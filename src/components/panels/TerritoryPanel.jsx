@@ -6,6 +6,7 @@ import { UPGRADES, TRAINING_DAYS, UPGRADE_DAYS } from '../../game/config.js'
 import { playerColor, territoryColor } from '../../ui/colors.js'
 import { isNuclear } from '../../game/nuclear.js'
 import { neighborsOf } from '../../game/geo.js'
+import { relationBetween } from '../../game/alliances.js'
 import {
   strikeOptions, interceptChance, MISSILE_TIERS, MISSILE_TIERS_LIST,
   MISSILE_BUILD_COST, MISSILE_BUILD_DAYS, BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
@@ -115,16 +116,29 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
             Total {armyCount(t.army)} units · defense bonus{' '}
             {Math.round((0.15 + (t.fort ? 0.25 : 0)) * 100)}%
           </div>
-          {(MISSILE_TIERS_LIST.some((k) => (t.arsenal?.[k] || 0) > 0) || (t.bmd || 0) > 0) && (
+          {/* arsenal is part of the garrison: your own territory always
+              shows every tier (even at zero) so missiles are discoverable */}
+          {(isMine || MISSILE_TIERS_LIST.some((k) => (t.arsenal?.[k] || 0) > 0) || (t.bmd || 0) > 0) && (
             <div className="row row--wrap mt8" style={{ gap: 6 }}>
-              {MISSILE_TIERS_LIST.filter((k) => (t.arsenal?.[k] || 0) > 0).map((k) => (
-                <span key={k} className="chip" title={MISSILE_TIERS[k].desc}>
-                  <Icon name={MISSILE_TIERS[k].icon} size={12} /> {fmt(t.arsenal[k])}
-                </span>
-              ))}
-              {(t.bmd || 0) > 0 && (
+              {MISSILE_TIERS_LIST.filter((k) => isMine || (t.arsenal?.[k] || 0) > 0).map((k) => {
+                const n = t.arsenal?.[k] || 0
+                return (
+                  <span
+                    key={k}
+                    className="chip"
+                    title={`${MISSILE_TIERS[k].desc} · restocks +${Math.max(1, Math.ceil((t.arsenalMax?.[k] || 0) * 0.05))}/month (real production)`}
+                    style={n === 0 ? { opacity: 0.55 } : undefined}
+                  >
+                    <Icon name={MISSILE_TIERS[k].icon} size={12} /> {MISSILE_TIERS[k].name} {fmt(n)}
+                  </span>
+                )
+              })}
+              {isMine && MISSILE_TIERS_LIST.every((k) => (t.arsenal?.[k] || 0) === 0) && (
+                <span className="small muted">no stock yet — build below</span>
+              )}
+              {((t.bmd || 0) > 0 || isMine) && (
                 <span className="chip chip--info" title="Missile defence — intercepts incoming strikes">
-                  <Icon name="shield" size={12} /> BMD {t.bmd}/5
+                  <Icon name="shield" size={12} /> BMD {t.bmd || 0}/5
                 </span>
               )}
             </div>
@@ -269,6 +283,11 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                   <div className="buy-card__time">
                     <Icon name="clock" size={12} /> {MISSILE_BUILD_DAYS[tier]} days
                     {' '}· stock {t.arsenal?.[tier] || 0}
+                    {t.arsenalMax?.[tier] > 0 && (
+                      <span className="dim">
+                        {' '}· +{Math.max(1, Math.ceil(t.arsenalMax[tier] * 0.05))}/mo
+                      </span>
+                    )}
                   </div>
                   <button
                     className="btn btn--sm btn--block"
@@ -428,6 +447,11 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
             <div className="small muted mt8">
               Launch from {new Set(opts.map((o) => o.from)).size} site(s) in range · stock in range shown.
             </div>
+            {relationBetween(game.players[human.id]?.home, name) && (
+              <div className="small danger mt4">
+                ⚠ {name} is your treaty ally — striking breaks the pact; the world treats you as a pariah.
+              </div>
+            )}
             {isNuclear(name) && (
               <div className="small danger mt4">
                 ☢ {name} is a nuclear-armed state — striking its heartland invites a nuclear response.

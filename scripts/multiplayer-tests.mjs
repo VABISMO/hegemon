@@ -206,6 +206,25 @@ try {
 
   // attack: commitment is a per-unit COUNTS object (regression: a number
   // validation here silently 400'd and attacks did nothing)
+  // --- remaining action types over the wire (fresh game, no conquest needed) ---
+  // (fort/BMD need a war chest the fresh stock can't cover — they are
+  // exercised with funded states in action-tests; the HTTP transport is
+  // proven by every action here)
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'missileBuild', name: bCountry, tier: 'srbm' } }, profile: 'B' })
+  ok(r.status === 200 && r.json.state.orders.some((o) => o.kind === 'missileBuild' && o.tier === 'srbm'), 'HTTP: SRBM production queued')
+
+  const creditsBefore = r.json.state.players[bId].res.credits
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'trade', res: 'steel', dir: 'buy', amount: 5 } }, profile: 'B' })
+  ok(r.status === 200 && r.json.state.players[bId].res.credits < creditsBefore, 'HTTP: market buy moves credits')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'setAutoPause', opts: { underAttack: false } } }, profile: 'B' })
+  ok(r.status === 200 && r.json.state.autoPause.underAttack === false, 'HTTP: auto-pause setting toggles')
+
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'speed', speed: 2 } }, profile: 'B' })
+  ok(r.status === 200 && r.json.state.clock.speed === 2, 'HTTP: speed2 accepted')
+  r = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'speed', speed: 1 } }, profile: 'B' })
+  ok(r.status === 200 && r.json.state.clock.speed === 1, 'HTTP: back to 1x')
+
   const commitObj = { inf: 1, art: 0, tank: 0, air: 0, naval: 0 }
   r = await api('POST', `/api/games/${token}/actions`, {
     body: { action: { type: 'attack', from: bCountry, to: 'France', commitment: commitObj } },
@@ -218,10 +237,12 @@ try {
     const gone = !Object.values(r.json.state.battles).some((b) => b.state === 'active')
     ok(gone, 'attacker can withdraw the assault (abandon works)')
 
-    // the assault triggered A's auto-pause (attack/report holds) — clear
-    // them so the shared-pause assertions below start from a running world
+    // the assault auto-paused for BOTH sides (A under attack, B's own
+    // battle) — clear reports and release every hold so the shared-pause
+    // assertions below start from a running world
     await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'advanceReport', close: true } }, profile: 'A' })
-    const cleaned = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'A' })
+    await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'A' })
+    const cleaned = await api('POST', `/api/games/${token}/actions`, { body: { action: { type: 'resume' } }, profile: 'B' })
     ok(cleaned.json.state.clock.speed === 1 && cleaned.json.state.clock.holds.length === 0, 'auto-pause from the assault released (world running again)')
   }
 

@@ -8,6 +8,7 @@ import { RESOURCE_MAP } from '../game/formulas.js'
 import { relationBetween } from '../game/alliances.js'
 import { isLandlocked } from '../game/geo.js'
 import { isNuclear } from '../game/nuclear.js'
+import { strikeOptions, MISSILE_TIERS, MISSILE_TIERS_LIST } from '../game/missiles.js'
 
 /** compact "supplies: icon+value" line */
 function SupplyLine({ cost, res }) {
@@ -64,7 +65,7 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
   const defBonus = Math.round((0.15 + (dst.fort ? 0.25 : 0)) * 100)
   const battleHere = Object.values(game.battles).some((b) => b.state === 'active' && b.to === to)
   const noSea = isLandlocked(to)
-  const humanHome = game.players.find((p) => !p.isAI)?.home
+  const humanHome = human?.home || game.players.find((p) => !p.isAI)?.home
   const allyRel = humanHome ? relationBetween(humanHome, to) : null
   const targetTrade = dst.data.trade
   const tradeTie = targetTrade && humanHome
@@ -159,6 +160,47 @@ export function AttackDialog({ game, human, from, to, dispatch, onClose }) {
           <div>
             <div className={`odds__val ${oddsCls}`}>{Math.round(odds * 100)}% win chance</div>
             <div className="small muted">simulated {total} units vs garrison · 1 round / 4 game-days</div>
+            {/* strategic missiles — fireable straight from the attack panel */}
+            {(() => {
+              const opts = strikeOptions(game, human.id, to)
+              if (opts.length) {
+                const best = {}
+                for (const o of opts) if (!best[o.tier] || o.stock > best[o.tier].stock) best[o.tier] = o
+                return (
+                  <>
+                  {allyRel && (
+                    <div className="small danger" style={{ marginTop: 4, fontSize: 11.5, lineHeight: 1.35 }}>
+                      ⚠ {to} is your treaty ally — striking breaks the pact; the world treats you as a pariah.
+                    </div>
+                  )}
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+                    {MISSILE_TIERS_LIST.filter((k) => best[k]).map((k) => (
+                      <button
+                        key={k}
+                        className="btn btn--sm"
+                        onClick={() => dispatch({ type: 'missile', from: best[k].from, to, tier: k })}
+                        title={`Fire ${MISSILE_TIERS[k].name} from ${best[k].from}`}
+                      >
+                        <Icon name={MISSILE_TIERS[k].icon} size={13} />
+                        {MISSILE_TIERS[k].name} ×
+                        {opts.filter((o) => o.tier === k).reduce((n, o) => n + o.stock, 0)}
+                      </button>
+                    ))}
+                  </div>
+                  </>
+                )
+              }
+              // no options: explain WHY (nuclear refusal vs simply no stock/range)
+              const dstOwner = dst?.owner != null ? game.players[dst.owner] : null
+              const nukeRefused = isNuclear(to) && !!dstOwner && dstOwner.home === to
+              return (
+                <div className="small muted" style={{ marginTop: 4, fontSize: 11.5, lineHeight: 1.35 }}>
+                  {nukeRefused
+                    ? 'Striking a nuclear heartland invites a nuclear response — refused.'
+                    : 'No missiles in range — build stock in your territory (Country tab → Missiles & air defence).'}
+                </div>
+              )
+            })()}
           </div>
         </div>
 

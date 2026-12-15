@@ -415,7 +415,7 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; letter-spac
   position: absolute; left: 12px; bottom: 14px; z-index: 20; width: 348px;
   background: rgba(13, 21, 36, 0.97); border: 1px solid var(--line);
   border-radius: var(--r); box-shadow: var(--shadow);
-  max-height: calc(100% - 64px);
+  max-height: calc(100% - 58px);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -434,10 +434,10 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; letter-spac
   font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.04em;
 }
 .cmd-panel__head .btn { margin-left: auto; }
-.cmd-panel__body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cmd-panel__body { padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }
 .cmd-panel__foot { padding: 9px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
 
-.stepper { display: flex; align-items: center; gap: 6px; background: #0d1626; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 6px; }
+.stepper { display: flex; align-items: center; gap: 6px; background: #0d1626; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 3px 5px; }
 .stepper__label { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); }
 .stepper__val { font-family: var(--font-mono); font-weight: 600; font-size: 13px; min-width: 30px; text-align: right; color: var(--text); }
 .stepper button {
@@ -1786,3 +1786,7 @@ html, body {
 .lobby-list::-webkit-scrollbar { width: 8px; }
 .lobby-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 .lobby-list::-webkit-scrollbar-track { background: transparent; }
+
+/* attack panel micro-compact: warnings + odds carry the missile block */
+.cmd-panel .auth-error { padding: 6px 10px; }
+.cmd-panel .odds { padding: 8px 10px; }

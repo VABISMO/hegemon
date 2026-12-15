@@ -7,7 +7,9 @@
 //   3. BMD intercepts more when the level is higher, and
 //      short-range tiers are easier to stop than ICBMs
 //   4. a landed strike attrits the garrison
-//   5. treaty allies and nuclear heartlands cannot be struck
+//   5. nuclear heartlands cannot be struck; treaty allies MAY be struck
+//      (breakable treaties — the UI shows the pariah warning, same as
+//      a ground assault on an ally)
 //   6. flight orders resolve on arrival (tick pipeline)
 // ============================================================
 import {
@@ -138,12 +140,14 @@ console.log('\n== Diplomatic gates ==')
   const g = createGame({ country: 'France', difficulty: 'normal', data })
   const me = g.humanId
   // find a treaty ally of France
-  const ally = PLAYABLE_NAMES.find((n) => n !== 'France' && relationBetween('France', n) === 'treaty')
+  const ally = PLAYABLE_NAMES.find(
+    (n) => n !== 'France' && relationBetween('France', n) === 'treaty' && inRange('icbm', 'France', n)
+  )
   if (ally) {
     const r = queueMissileFor(g, 'France', ally, 'icbm', me)
-    check(r === g, `treaty ally (${ally}) cannot be struck`)
+    check(r !== g, `treaty ally (${ally}) may be struck (treaties breakable, UI warns)`)
   } else {
-    check(false, 'expected at least one treaty ally of France in dataset')
+    check(false, 'expected at least one in-range treaty ally of France in dataset')
   }
   // nuclear heartland: Russia's home is Russia itself
   const nuclear = isNuclear('Russia')
@@ -183,6 +187,47 @@ console.log('\n== Impact resolution via tick ==')
     s.territories['France'].arsenal.icbm = 10
   }
   check(landed, 'a landed strike attrits the garrison')
+}
+
+console.log('\n== BMD interception at impact (deterministic rolls) ==')
+{
+  // force both outcomes by pinning Math.random: intercept → ZERO damage,
+  // pass → garrison attrition. This is the "antimissiles defend" contract.
+  const g0 = createGame({ country: 'France', difficulty: 'normal', data })
+  const me = g0.humanId
+  const target = PLAYABLE_NAMES.find(
+    (n) => n !== 'France' && inRange('srbm', 'France', n) && g0.territories[n]?.owner !== me && !isNuclear(n)
+  )
+  check(!!target, 'found a legal interception target', target || 'none')
+  const withBmd = {
+    ...g0,
+    territories: { ...g0.territories, [target]: { ...g0.territories[target], bmd: 2 } },
+  }
+  const originalRandom = Math.random
+  const runStrike = (roll) => {
+    Math.random = () => roll
+    try {
+      let s = setSpeed(withBmd, 1)
+      const launched = queueMissileFor(s, 'France', target, 'srbm', me)
+      if (launched === s) return { refused: true }
+      const before = armyCount(launched.territories[target].army)
+      let t = launched
+      for (let i = 0; i < 20; i++) t = tick(t, 10) // flight + impact
+      return { before, after: armyCount(t.territories[target].army), log: t.log.map((l) => l.text) }
+    } finally {
+      Math.random = originalRandom
+    }
+  }
+
+  const blocked = runStrike(0) // random(0) < chance(0.34) → intercept
+  check(!blocked.refused && blocked.after === blocked.before,
+    'intercepted strike deals ZERO damage', `${blocked.before} → ${blocked.after}`)
+  check(blocked.log.some((t) => /BMD intercepts/.test(t)), 'intercept reported in the activity log')
+
+  const passed = runStrike(0.999) // 0.999 > chance → lands
+  check(!passed.refused && passed.after < passed.before,
+    'missile that gets through attrits the garrison', `${passed.before} → ${passed.after}`)
+  check(passed.log.some((t) => /strikes/.test(t)), 'impact reported in the activity log')
 }
 
 console.log('\n== Nuclear response at impact ==')
