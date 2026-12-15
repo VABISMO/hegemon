@@ -143,6 +143,13 @@ Local suite (all must pass, exact expected results):
       the action layer validated it as a number → silent400 → attacks did
       nothing (MP and solo). Regression tests added (attack + abandon + hold
       cleanup) → multiplayer-tests46/46
+- [x] **Attack dialog fits perfectly** — bottom-anchored (14px above the
+      ticker), compact chrome, filler lines removed (supplies/chips), no
+      scroll from760→950px viewports, head sticky as a safety net
+- [x] **Report modals stop interrupting** — AI-vs-AI reports never queue;
+      the modal only ever shows battles YOU take part in (per-viewer
+      filter, auto-pass pops only yours); others' battles live in their
+      own queue + the War Room battle history
 - [ ] **In-game panel (match UI) redesign** — deferred: once the home is
       redone, decide whether to restyle the sidebar/topbar panels
 
