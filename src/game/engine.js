@@ -23,7 +23,6 @@ import {
 import { marchCost, battleRoundCost, shortOf, payCapped, addInto } from './logistics.js'
 import { isNuclear } from './nuclear.js'
 import { isSanctioned, SANCTION_MARKET } from './sanctions.js'
-import { relationBetween } from './alliances.js'
 import {
   MISSILE_TIERS, MISSILE_TIERS_LIST, MISSILE_BUILD_COST, MISSILE_BUILD_DAYS,
   BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
@@ -1261,11 +1260,11 @@ export function queueMissileFor(s, from, to, tier, playerId) {
   const conf = MISSILE_TIERS[tier]
   if (!src || !dst || !conf || s.winner !== null) return s
   if (dst.owner === null || dst.owner === playerId) return s
-  // diplomacy: never strike an ally (same rule as AI ground attacks)
+  // diplomacy: treaties are breakable — a missile strike on an ally is
+  // allowed exactly like a ground assault (the UI shows the pariah
+  // warning); nuclear heartlands still invite a response
   const home = s.players[playerId]?.home
   const targetHome = s.players[dst.owner]?.home
-  if (relationBetween(home, targetHome)) return s
-  // nuclear heartlands: a conventional strike invites a response
   if (isNuclear(to) && targetHome === to) return s
   // launch site: your own territory, or one of your foreign bases
   // (forward launches draw on the national stockpile at home)

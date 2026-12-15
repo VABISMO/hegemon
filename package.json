@@ -11,14 +11,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "test": "node scripts/run-smoke.mjs && node scripts/run-battle-tests.mjs && node scripts/war-validation.mjs && node scripts/color-tests.mjs && node scripts/run-missile-tests.mjs",
+    "test": "node scripts/run-smoke.mjs && node scripts/run-battle-tests.mjs && node scripts/war-validation.mjs && node scripts/color-tests.mjs && node scripts/run-missile-tests.mjs && node scripts/action-tests.mjs",
     "test:wars": "node scripts/war-validation.mjs",
     "test:battles": "node scripts/run-battle-tests.mjs",
     "test:smoke": "node scripts/run-smoke.mjs",
     "test:e2e": "node scripts/e2e.mjs",
     "test:colors": "node scripts/color-tests.mjs",
     "test:missiles": "node scripts/run-missile-tests.mjs",
-    "test:e2e:mp": "node scripts/e2e-mp.mjs"
+    "test:e2e:mp": "node scripts/e2e-mp.mjs",
+    "test:actions": "node scripts/action-tests.mjs"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",

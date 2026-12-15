@@ -173,14 +173,25 @@ if (hasTrain) {
     return true
   })
   await sleep(500)
-  const dlg = await page.evaluate(() => ({
-    panel: !!document.querySelector('.cmd-panel'),
-    steppers: document.querySelectorAll('.stepper').length,
-    garrisonNote: document.body.textContent.includes('staying home as garrison'),
-    odds: /win chance/.test(document.body.textContent),
-  }))
+  const dlg = await page.evaluate(() => {
+    const d = document.querySelector('.cmd-panel')
+    return {
+      panel: !!d,
+      steppers: document.querySelectorAll('.stepper').length,
+      garrisonNote: document.body.textContent.includes('staying home as garrison'),
+      odds: /win chance/.test(document.body.textContent),
+      // missile block: fire buttons, treaty warning, or a guidance hint
+      missiles:
+        /striking breaks the pact|Missiles in range|No missiles in range|nuclear heartland invites/.test(
+          document.body.textContent
+        ) || [...d.querySelectorAll('button')].some((b) => /×\d+/.test(b.textContent)),
+      noScroll: d ? d.scrollHeight <= d.clientHeight + 1 : false,
+    }
+  })
   check(opened && dlg.panel && dlg.steppers === 5 && dlg.garrisonNote && dlg.odds,
     `attack dialog renders (steppers ${dlg.steppers}, odds ${dlg.odds}, garrison ${dlg.garrisonNote})`)
+  check(dlg.missiles, 'attack dialog exposes missiles (fire buttons or guidance hint)')
+  check(dlg.noScroll, 'attack dialog fits without scrolling')
 
   const stepperBefore = await page.evaluate(() => document.querySelectorAll('.stepper__val')[0]?.textContent)
   // first stepper: click the minus button (plus may be disabled at max)

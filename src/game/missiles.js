@@ -23,7 +23,6 @@
 // ============================================================
 
 import { ADJACENCY, centroidFor, featureFor as FEATURE_BY_NAME } from './geo.js'
-import { relationBetween } from './alliances.js'
 import { isNuclear } from './nuclear.js'
 
 /** @typedef {'srbm'|'mrbm'|'icbm'|'cruise'} MissileTier */
@@ -220,10 +219,9 @@ export function strikeOptions(s, playerId, to) {
   const target = s.territories[to]
   if (!target || target.owner === null || target.owner === playerId) return out
   // only options that queueMissileFor would actually accept:
-  // no treaty/solidarity allies, no nuclear heartlands
-  const home = s.players[playerId]?.home
+  // nuclear heartlands stay off-limits; treaties are BREAKABLE (the UI
+  // warns) — same rule as a ground assault on an ally
   const targetHome = s.players[target.owner]?.home
-  if (relationBetween(home, targetHome)) return out
   if (isNuclear(to) && targetHome === to) return out
   for (const t of Object.values(s.territories)) {
     if (t.owner !== playerId || !t.arsenal) continue
