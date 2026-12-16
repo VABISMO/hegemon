@@ -218,7 +218,7 @@ The current landing reads "90s". Full visual rebuild, content preserved:
   (or updated in the same change), fresh screenshots for the README.
 - **Then**: evaluate restyling the in-game panels the same way (deferred).
 
-## B11. Home rankings (2026-12)
+## B11. Home rankings ✅ IMPLEMENTED (2026-12)
 
 A public, always-visible leaderboard section on the landing:
 
