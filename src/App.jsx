@@ -144,8 +144,8 @@ export default function App() {
   }, [])
 
   const startGame = useCallback(
-    ({ country, difficulty, mode, sides, victoryShare }) => {
-      setGame(createGame({ country, difficulty, data: data?.countries || [], mode, sides, victoryShare }))
+    ({ country, difficulty, mode, sides, victoryShare, sect }) => {
+      setGame(createGame({ country, difficulty, data: data?.countries || [], mode, sides, victoryShare, sect }))
       let seen = null
       try {
         seen = localStorage.getItem('rr-tour-done')

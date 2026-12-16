@@ -4,7 +4,7 @@ import { ResIcon, fmt } from '../../ui/bits.jsx'
 import { UNITS, UNIT_KEYS, armyCount, armyValue } from '../../game/units.js'
 import { RESOURCES, RESOURCE_KEYS, countryIncome, milPower } from '../../game/formulas.js'
 import { neighborsOf } from '../../game/geo.js'
-import { estimateAttack, defenseBonus } from '../../game/engine.js'
+import { estimateAttack, defenseBonus, bonusFor } from '../../game/engine.js'
 import { playerColor, territoryColor, NEUTRAL_COLOR } from '../../ui/colors.js'
 import { Sparkline } from '../../ui/Sparkline.jsx'
 import { blocsOf } from '../../game/alliances.js'
@@ -12,6 +12,7 @@ import { isNuclear } from '../../game/nuclear.js'
 import { MISSILE_TIERS } from '../../game/missiles.js'
 import { basesIn, basesOf, baseRent } from '../../game/bases.js'
 import { isSanctioned } from '../../game/sanctions.js'
+import { FACTIONS, FACTION_TYPES } from '../../data/factions.js'
 
 export { milPower }
 
@@ -408,6 +409,33 @@ function Dossier({ t, game, human, dispatch, setUi }) {
           <div className="small muted mt8">
             Sources: World Bank · FAO · EIA · USGS (2023–24 estimates)
           </div>
+        </div>
+      </section>
+
+      {/* B2: real organisations with documented presence here */}
+      <section>
+        <div className="panel-title mt12" style={{ fontSize: 11 }}>
+          Factions operating here (real footprint)
+        </div>
+        <div className="card mt8" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {FACTIONS.filter((f) => f.territories.includes(t.name)).length === 0 && (
+            <div className="small muted">No documented network operates from this territory.</div>
+          )}
+          {FACTIONS.filter((f) => f.territories.includes(t.name)).map((f) => (
+            <div className="stat-line" key={f.key}>
+              <span className="stat-line__k">
+                <span className="sect-dot" style={{ background: f.color }} /> {f.name}
+              </span>
+              <span className="stat-line__v" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <small>{FACTION_TYPES[f.type].name}</small>
+                {human?.sect === f.key && (
+                  <span className="chip chip--ok" title={`${f.name}: ${bonusFor(f.key).label}`}>
+                    yours · {bonusFor(f.key).short}
+                  </span>
+                )}
+              </span>
+            </div>
+          ))}
         </div>
       </section>
 

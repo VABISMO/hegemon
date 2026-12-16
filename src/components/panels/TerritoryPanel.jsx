@@ -7,7 +7,7 @@ import { playerColor, territoryColor } from '../../ui/colors.js'
 import { isNuclear } from '../../game/nuclear.js'
 import { neighborsOf } from '../../game/geo.js'
 import { relationBetween } from '../../game/alliances.js'
-import { sameSide } from '../../game/engine.js'
+import { sameSide, bonusPct, discountedCost, bonusFor, factionFor, operatesIn } from '../../game/engine.js'
 import {
   strikeOptions, interceptChance, MISSILE_TIERS, MISSILE_TIERS_LIST,
   MISSILE_BUILD_COST, MISSILE_BUILD_DAYS, BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
@@ -28,6 +28,11 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
       o.territory === name ||
       ((o.kind === 'move' || o.kind === 'missile') && (o.from === name || o.to === name))
   )
+  // B2 faction: one bonus by type, active only where the network operates
+  const recruitPct = isMine ? bonusPct(human.sect, name, 'recruit') : 0
+  const upgradePct = isMine ? bonusPct(human.sect, name, 'upgrade') : 0
+  const myFaction = isMine && operatesIn(human.sect, name) ? bonusFor(human.sect) : null
+  const factionName = myFaction ? factionFor(human.sect).name : null
 
   const adj = neighborsOf(name)
   const friendly = adj.filter((n) => game.territories[n].owner === t.owner)
@@ -72,6 +77,14 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
               <Icon name="factory" size={12} /> Infra
             </span>
           ) : null}
+          {myFaction && (
+            <span
+              className="chip chip--ok"
+              title={`${factionName} — ${myFaction.label}`}
+            >
+              ⚜ {myFaction.short}
+            </span>
+          )}
         </div>
       </div>
 
@@ -248,14 +261,16 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
           <div className="buy-grid mt8">
             {UNIT_KEYS.map((k) => {
               const u = UNITS[k]
-              const can = Object.entries(u.cost).every(([rk, v]) => (human.res[rk] || 0) >= v)
+              // B2: a political faction operating here trims recruitment −10 %
+              const cost = recruitPct ? discountedCost(u.cost, recruitPct) : u.cost
+              const can = Object.entries(cost).every(([rk, v]) => (human.res[rk] || 0) >= v)
               return (
                 <div key={k} className={`buy-card ${can ? '' : 'buy-card--disabled'}`}>
                   <div className="buy-card__head">
                     <Icon name={u.icon} size={17} className="info" />
                     {u.name}
                   </div>
-                  <CostList cost={u.cost} res={human.res} />
+                  <CostList cost={cost} res={human.res} />
                   <div className="buy-card__time">
                     <Icon name="clock" size={12} /> {TRAINING_DAYS[k]} days
                   </div>
@@ -355,9 +370,11 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
           <div className="upgrade-grid mt8">
             {['fort', 'dev', 'power', 'refinery', 'hydro'].map((up) => {
               const U = UPGRADES[up]
+              // B2: an esoteric faction operating here builds influence −10 %
+              const cost = upgradePct ? discountedCost(U.cost, upgradePct) : U.cost
               const done = t[up]
               const building = ordersHere.some((o) => o.kind === 'upgrade' && o.up === up)
-              const can = !done && !building && Object.entries(U.cost).every(([rk, v]) => (human.res[rk] || 0) >= v)
+              const can = !done && !building && Object.entries(cost).every(([rk, v]) => (human.res[rk] || 0) >= v)
               return (
                 <div className="upgrade-card" key={up}>
                   <div className="upgrade-card__head">
@@ -373,7 +390,7 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                     )}
                   </div>
                   <div className="small muted">{U.desc}</div>
-                  <CostList cost={U.cost} res={human.res} />
+                  <CostList cost={cost} res={human.res} />
                   <button
                     className="btn btn--sm btn--block"
                     disabled={!can}

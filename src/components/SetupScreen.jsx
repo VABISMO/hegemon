@@ -11,6 +11,8 @@ import MultiplayerLobby from './MultiplayerLobby.jsx'
 import GameModeFields from './GameModeFields.jsx'
 import Rankings from './Rankings.jsx'
 import BalanceBadge from './BalanceBadge.jsx'
+import SectCard from './SectCard.jsx'
+import { FACTIONS, FACTION_TYPES } from '../data/factions.js'
 
 // ------------------------------------------------------------
 // Feature illustrations — hand-drawn SVG, one per selling point
@@ -405,6 +407,7 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
   const [mode, setMode] = useState('conquest')
   const [victoryShare, setVictoryShare] = useState(0.5)
   const [sides, setSides] = useState(null)
+  const [sect, setSect] = useState('') // B2 faction ('' = none, the default)
   const [showRules, setShowRules] = useState(false)
 
   // entry flow: the landing asks HOW you want to play first, then shows
@@ -861,6 +864,34 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                     </div>
                   </div>
 
+                  {/* B2 faction: real organisations, one bonus where they operate */}
+                  <div className="form-field" style={{ marginTop: 14 }}>
+                    <label htmlFor="faction">Order &amp; influence — your faction (optional)</label>
+                    <select
+                      id="faction"
+                      className="select"
+                      value={sect}
+                      onChange={(e) => setSect(e.target.value)}
+                      style={{ fontSize: 14, padding: '9px 11px' }}
+                    >
+                      <option value="">None — you stand alone</option>
+                      {Object.entries(FACTION_TYPES).map(([type, meta]) => (
+                        <optgroup key={type} label={meta.name}>
+                          {FACTIONS.filter((f) => f.type === type).map((f) => (
+                            <option key={f.key} value={f.key}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <div className="form-hint">
+                      Real organizations with real footprints (where they actually operate) — each
+                      grants one bonus, active only on its ground. AI nations already belong to one.
+                    </div>
+                    <SectCard sect={sect} country={country} />
+                  </div>
+
                   <div style={{ marginTop: 14 }}>
                     <GameModeFields
                       countries={countries}
@@ -954,6 +985,7 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                       mode,
                       sides: mode === 'battle' ? sides : null,
                       victoryShare,
+                      sect,
                     })
                   }
                   disabled={!country}

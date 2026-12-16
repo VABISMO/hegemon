@@ -88,6 +88,7 @@ try {
   await A.evaluate(() => document.querySelector('[data-entry="mp"]').click())
   await sleep(700)
   check(await A.$('#mp-country'), 'multiplayer section renders on the home page')
+  check(await A.$('#mp-faction'), 'create form offers the faction picker (B2)')
   check(
     await A.evaluate(() => document.body.textContent.includes('Play with others')),
     'landing has the multiplayer section'
@@ -132,6 +133,7 @@ try {
   await B.goto(invite, { waitUntil: 'networkidle2', timeout: 45000 })
   await sleep(1200)
   check(await B.$('#join-country'), 'join screen renders for the invite')
+  check(await B.$('#join-faction'), 'join screen offers the faction picker (B2)')
   check((await B.$$('.join-sides .side-panel')).length === 2, 'join screen shows both side cards with totals')
   check(/Side A/.test(await B.evaluate(() => document.body.textContent)), 'side labels visible on join screen')
   check(

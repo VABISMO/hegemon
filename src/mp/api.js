@@ -44,10 +44,11 @@ export function mpCreateGame(opts) {
  * Take an unused country (idempotent: an existing seat is returned as-is).
  * @param {string} token
  * @param {string} country
+ * @param {string} [sect] faction key chosen at the join screen ('' = none)
  * @returns {Promise<{playerId: number, state: object, rev: number}>}
  */
-export function mpJoinGame(token, country) {
-  return request(`/api/games/${encodeURIComponent(token)}/join`, { method: 'POST', body: { country } })
+export function mpJoinGame(token, country, sect = '') {
+  return request(`/api/games/${encodeURIComponent(token)}/join`, { method: 'POST', body: { country, sect } })
 }
 
 /**

@@ -30,11 +30,17 @@ import {
 import { resolveMissileImpact } from './arsenal.js'
 import { sameSide } from './state.js'
 import { handicapFor, scaleArmy } from './balance.js'
+import { normalizeSect, factionForTerritory, bonusPct, discountedCost, bonusFor, factionFor } from './sects.js'
 
 export { sameSide } from './state.js'
 
 // public API re-exports: consumers keep importing from the engine
 export { handicapFor, scaleArmy, strengthScore, SUPERPOWER_TOP, SUPERPOWER } from './balance.js'
+export {
+  SECT_BONUS, factionFor, normalizeSect, operatesIn, bonusFor, bonusPct,
+  discountedCost, factionForTerritory,
+} from './sects.js'
+export { FACTIONS, FACTION_BY_KEY, FACTION_KEYS, FACTION_TYPES } from '../data/factions.js'
 
 // public API re-exports: consumers keep importing from the engine
 export { armyStr, formatDate, dayOf, travelDays } from './state.js'
@@ -74,7 +80,7 @@ const EMPTY_DATA = {
  *  • starting garrisons are derived from real armed-forces data
  *    (personnel → infantry/artillery, tank & aircraft inventories)
  */
-export function createGame({ country, difficulty = 'normal', data, mode = 'conquest', sides = null, victoryShare = VICTORY_SHARE }) {
+export function createGame({ country, difficulty = 'normal', data, mode = 'conquest', sides = null, victoryShare = VICTORY_SHARE, sect = null }) {
   const dataByName = Object.fromEntries(data.map((d) => [d.name, d]))
   const names = PLAYABLE_NAMES
 
@@ -83,6 +89,10 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
 
   // B1 balance: commanding a super-power costs starting armies
   const handicap = handicapFor(humanName, data)
+
+  // B2 faction: the human picks one at start (or none); AI powers
+  // get a real organisation present in their home country
+  const humanSect = normalizeSect(sect)
 
   const sideOf = (n) =>
     mode === 'battle' && sides ? (sides.A?.includes(n) ? 'A' : sides.B?.includes(n) ? 'B' : null) : null
@@ -96,6 +106,7 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
     eliminated: false,
     home: n,
     side: sideOf(n),
+    sect: i === humanIdx ? humanSect : factionForTerritory(n),
     ...(i === humanIdx && handicap ? { handicap } : null),
   }))
 
@@ -161,6 +172,10 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
       `⚖ Balanced start: ${handicap.label} ${humanName} — starting garrisons reduced ${handicap.pct}% (fair play).`
     )
   }
+  if (humanSect) {
+    const f = factionFor(humanSect)
+    pushLog(state, 'system', `⚜ You join the ${f.name}: ${bonusFor(humanSect).label}.`)
+  }
   return state
 }
 
@@ -178,13 +193,23 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
  * Multiplayer join: hand an AI nation over to a human player.
  * @param {object} s game state
  * @param {string} country nation to take over (must be AI-held and unclaimed)
+ * @param {string} [sect] faction key chosen by the joiner (or none)
  * @returns {object} new game state (unchanged if invalid or already taken)
  */
-export function addHuman(s, country) {
+export function addHuman(s, country, sect = null) {
   const p = s.players.find((x) => x.name === country)
   if (!p || !p.isAI || s.winner !== null) return s
   const n = clone(s)
   n.players[p.id].isAI = false
+  // B2: the joiner's chosen faction replaces the seat's AI one (null = none)
+  n.players[p.id].sect = normalizeSect(sect)
+  if (n.players[p.id].sect) {
+    pushLog(
+      n,
+      'system',
+      `⚜ ${country} joins as the ${factionFor(n.players[p.id].sect).name}: ${bonusFor(n.players[p.id].sect).label}.`
+    )
+  }
   if (n.mode === 'battle' && n.sides) {
     n.players[p.id].side = n.sides.A?.includes(country) ? 'A' : n.sides.B?.includes(country) ? 'B' : null
   }
@@ -256,6 +281,7 @@ export function migrateSave(saved, freshData) {
       if (pl.side === undefined) {
         pl.side = saved.sides ? (saved.sides.A?.includes(pl.home) ? 'A' : saved.sides.B?.includes(pl.home) ? 'B' : null) : null
       }
+      if (pl.sect === undefined) pl.sect = null // B2: old saves play without factions
     }
   }
   // battle history + per-side supply spend (features added after old saves)
@@ -310,8 +336,11 @@ export function computeIncome(s, playerId) {
     unitTotal += armyCount(t.army)
     if (t.region) regionOwned[t.region] = (regionOwned[t.region] || 0) + 1
     // infrastructure stack: roads + power + hydro raise everything,
-    // refineries specifically raise oil & gas output
-    const base = 1 + (t.dev ? 0.15 : 0) + (t.power ? 0.08 : 0) + (t.hydro ? 0.06 : 0)
+    // refineries specifically raise oil & gas output; a matching
+    // religious faction (B2) adds its +15 % where it operates
+    const base =
+      1 + (t.dev ? 0.15 : 0) + (t.power ? 0.08 : 0) + (t.hydro ? 0.06 : 0) +
+      bonusPct(s.players[playerId]?.sect, t.name, 'income') / 100
     const inc = countryIncome(t.data)
     for (const k of RESOURCE_KEYS) {
       const extra = (k === 'oil' || k === 'gas') && t.refinery ? 0.25 : 0
@@ -402,12 +431,14 @@ export function queueRecruitFor(s, name, unitKey, playerId) {
   if (!t || !unit || s.winner !== null) return s
   if (t.owner !== playerId) return s
   const owner = s.players[playerId]
-  if (owner.eliminated || !canAfford(owner.res, unit.cost)) return s
+  // B2: a political faction operating here trims recruitment −10 %
+  const cost = discountedCost(unit.cost, bonusPct(owner.sect, name, 'recruit'))
+  if (owner.eliminated || !canAfford(owner.res, cost)) return s
   // training capacity: a nation can only run so many courses at once
   if (s.orders.filter((o) => o.kind === 'recruit' && o.owner === playerId).length >= TRAINING_SLOTS) return s
 
   const n = clone(s)
-  pay(n.players[playerId].res, unit.cost)
+  pay(n.players[playerId].res, cost)
   n.orders.push({
     id: n.seq++,
     kind: 'recruit',
@@ -446,10 +477,12 @@ export function queueUpgradeFor(s, name, upKey, playerId) {
   if (!t || !up || s.winner !== null || t[upKey]) return s
   if (t.owner !== playerId) return s
   const owner = s.players[playerId]
-  if (owner.eliminated || !canAfford(owner.res, up.cost)) return s
+  // B2: an esoteric faction operating here builds influence −10 %
+  const cost = discountedCost(up.cost, bonusPct(owner.sect, name, 'upgrade'))
+  if (owner.eliminated || !canAfford(owner.res, cost)) return s
 
   const n = clone(s)
-  pay(n.players[playerId].res, up.cost)
+  pay(n.players[playerId].res, cost)
   n.orders.push({
     id: n.seq++,
     kind: 'upgrade',
