@@ -29,8 +29,12 @@ import {
 } from './state.js'
 import { resolveMissileImpact } from './arsenal.js'
 import { sameSide } from './state.js'
+import { handicapFor, scaleArmy } from './balance.js'
 
 export { sameSide } from './state.js'
+
+// public API re-exports: consumers keep importing from the engine
+export { handicapFor, scaleArmy, strengthScore, SUPERPOWER_TOP, SUPERPOWER } from './balance.js'
 
 // public API re-exports: consumers keep importing from the engine
 export { armyStr, formatDate, dayOf, travelDays } from './state.js'
@@ -77,6 +81,9 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
   const humanIdx = Math.max(0, names.indexOf(country))
   const humanName = names[humanIdx]
 
+  // B1 balance: commanding a super-power costs starting armies
+  const handicap = handicapFor(humanName, data)
+
   const sideOf = (n) =>
     mode === 'battle' && sides ? (sides.A?.includes(n) ? 'A' : sides.B?.includes(n) ? 'B' : null) : null
   const players = names.map((n, i) => ({
@@ -89,6 +96,7 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
     eliminated: false,
     home: n,
     side: sideOf(n),
+    ...(i === humanIdx && handicap ? { handicap } : null),
   }))
 
   const territories = {}
@@ -98,11 +106,12 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
     const arsenal = m
       ? { srbm: m.srbm || 0, mrbm: m.mrbm || 0, icbm: m.icbm || 0, cruise: m.cruise || 0 }
       : { srbm: 0, mrbm: 0, icbm: 0, cruise: 0 }
+    const garrison = realGarrison(d)
     territories[name] = {
       name,
       region: d?.region ?? null,
       owner: idx, // every nation starts owning its own land
-      army: realGarrison(d),
+      army: idx === humanIdx && handicap ? scaleArmy(garrison, handicap.factor) : garrison,
       fort: 0,
       dev: 0,
       arsenal,
@@ -145,6 +154,13 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
     'system',
     `You command ${humanName}. The world stands as it is today: ${names.length} nations, real armies, real production. Time runs — press SPACE to pause.`
   )
+  if (handicap) {
+    pushLog(
+      state,
+      'system',
+      `⚖ Balanced start: ${handicap.label} ${humanName} — starting garrisons reduced ${handicap.pct}% (fair play).`
+    )
+  }
   return state
 }
 
@@ -174,6 +190,21 @@ export function addHuman(s, country) {
   }
   delete n.aiNext[p.id]
   pushLog(n, 'system', `⚑ ${country} is now commanded by a human player.`, p.id)
+  // B1 balance: a human taking a super-power seat pays the same
+  // premium as the host did at creation (their whole force trims).
+  const rows = Object.values(n.territories).map((t) => t.data)
+  const joinHandicap = handicapFor(country, rows)
+  if (joinHandicap) {
+    for (const t of Object.values(n.territories)) {
+      if (t.owner === p.id) t.army = scaleArmy(t.army, joinHandicap.factor)
+    }
+    n.players[p.id].handicap = joinHandicap
+    pushLog(
+      n,
+      'system',
+      `⚖ Balanced start: ${country} joins as a ${joinHandicap.label} — its garrisons reduced ${joinHandicap.pct}% (fair play).`
+    )
+  }
   return n
 }
 

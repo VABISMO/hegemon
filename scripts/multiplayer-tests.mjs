@@ -145,6 +145,22 @@ try {
   const token = r.json.token
   ok(r.json.playerId === r.json.state.humanId, 'host seat is the engine human id')
   ok(r.json.state.players[r.json.playerId]?.name === 'France', 'host controls France')
+  ok(r.json.state.players[r.json.playerId]?.handicap === undefined, 'France (rank #9) starts without handicap')
+
+  // B1 balance: the same rule runs server-side for super-power hosts
+  r = await api('POST', '/api/games', {
+    body: { name: 'Giant War', public: false, difficulty: 'normal', country: 'United States of America' },
+    profile: 'A',
+  })
+  ok(r.status === 201, 'A creates a private super-power game')
+  ok(r.json.state.players[r.json.playerId]?.handicap?.tier === 'S' &&
+     r.json.state.players[r.json.playerId]?.handicap?.factor === 0.85,
+    'server applies the B1 handicap to the host seat')
+  ok(r.json.state.log.some((l) => /Balanced start/.test(l.text)), 'start log announces the handicap')
+  const usaArmy = r.json.state.territories['United States of America'].army
+  ok(Object.values(usaArmy).every((v) => Number.isInteger(v) && v >= 0) &&
+     Object.values(usaArmy).reduce((a, b) => a + b, 0) >= 1,
+    'handicapped host garrison: integers ≥ 0, never empty')
 
   r = await api('POST', '/api/games', {
     body: { name: 'Secret War', public: false, difficulty: 'normal', country: 'Japan' },

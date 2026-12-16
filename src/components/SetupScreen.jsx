@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Logo } from '../ui/Logo.jsx'
 import { Icon } from '../ui/Icons.jsx'
 import { realGarrison } from '../game/engine.js'
+import { handicapFor, scaleArmy } from '../game/balance.js'
 import { countryIncome, milPower, RESOURCES, RESOURCE_KEYS } from '../game/formulas.js'
 import { UNITS, UNIT_KEYS } from '../game/units.js'
 import { fmt } from '../ui/bits.jsx'
@@ -9,6 +10,7 @@ import RulesPanel from './panels/RulesPanel.jsx'
 import MultiplayerLobby from './MultiplayerLobby.jsx'
 import GameModeFields from './GameModeFields.jsx'
 import Rankings from './Rankings.jsx'
+import BalanceBadge from './BalanceBadge.jsx'
 
 // ------------------------------------------------------------
 // Feature illustrations — hand-drawn SVG, one per selling point
@@ -473,8 +475,16 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
       .filter(([, v]) => v > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
-    return { inc, topRes, garrison: realGarrison(selected), mil: milPower(selected) }
-  }, [selected])
+    // B1: super-power picks preview the ACTUAL (handicapped) start
+    const h = handicapFor(selected.name, countries)
+    return {
+      inc,
+      topRes,
+      garrison: scaleArmy(realGarrison(selected), h?.factor ?? 1),
+      mil: milPower(selected),
+      handicap: h,
+    }
+  }, [selected, countries])
 
   return (
     <div className="setup">
@@ -760,10 +770,14 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                         </div>
                       </div>
 
+                      {/* B1: fair-play handicap for super-power picks */}
+                      <BalanceBadge country={country} rows={countries} />
+
                       {/* starting garrison, drawn as bars */}
                       <div>
                         <div className="small muted" style={{ marginBottom: 7 }}>
-                          Starting garrison (from real armed forces)
+                          Starting garrison (from real armed forces
+                          {preview.handicap ? ` · balanced −${preview.handicap.pct}%` : ''})
                         </div>
                         <div className="gbars">
                           {(() => {

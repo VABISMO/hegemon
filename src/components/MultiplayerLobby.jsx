@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../ui/Icons.jsx'
 import { mpListGames, mpCreateGame, inviteUrl } from '../mp/api.js'
 import GameModeFields from './GameModeFields.jsx'
+import BalanceBadge from './BalanceBadge.jsx'
 
 const DIFFICULTIES = [
   { key: 'easy', label: 'Easy — passive neighbours' },
@@ -213,6 +214,8 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
                   </option>
                 ))}
             </select>
+            {/* B1: fair-play handicap notice for super-power picks */}
+            <BalanceBadge country={form.country} rows={countries} />
           </div>
 
           {error && <div className="banner-error" style={{ margin: '0 16px' }}>{error}</div>}
