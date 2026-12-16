@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "test": "node scripts/run-smoke.mjs && node scripts/run-battle-tests.mjs && node scripts/war-validation.mjs && node scripts/color-tests.mjs && node scripts/run-missile-tests.mjs && node scripts/action-tests.mjs && node scripts/balance-tests.mjs && node scripts/faction-tests.mjs && node scripts/tradeflow-tests.mjs",
+    "test": "node scripts/run-smoke.mjs && node scripts/run-battle-tests.mjs && node scripts/war-validation.mjs && node scripts/color-tests.mjs && node scripts/run-missile-tests.mjs && node scripts/action-tests.mjs && node scripts/balance-tests.mjs && node scripts/faction-tests.mjs && node scripts/tradeflow-tests.mjs && node scripts/diplomacy-tests.mjs",
     "test:wars": "node scripts/war-validation.mjs",
     "test:battles": "node scripts/run-battle-tests.mjs",
     "test:smoke": "node scripts/run-smoke.mjs",
@@ -22,7 +22,8 @@
     "test:actions": "node scripts/action-tests.mjs",
     "test:balance": "node scripts/balance-tests.mjs",
     "test:factions": "node scripts/faction-tests.mjs",
-    "test:tradeflows": "node scripts/tradeflow-tests.mjs"
+    "test:tradeflows": "node scripts/tradeflow-tests.mjs",
+    "test:diplomacy": "node scripts/diplomacy-tests.mjs"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",

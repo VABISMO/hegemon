@@ -5,6 +5,7 @@ const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'war', label: 'War', kinds: ['battle', 'conquest'] },
   { key: 'economy', label: 'Economy', kinds: ['economy', 'recruit', 'move'] },
+  { key: 'diplomacy', label: 'Diplomacy', kinds: ['diplomacy'] },
   { key: 'system', label: 'System', kinds: ['system'] },
 ]
 

@@ -80,9 +80,33 @@ written. Split into: what still has to be **built**, what still has to be
       seeding script + endpoint land in B5 (same weekly-sync pattern).
       Tests: `scripts/tradeflow-tests.mjs` **32/32** (in `npm test`), e2e +1
       (dossier lists valued)
-- [ ] **B4. Alliance system** — proposals gated by trade path or sect path
-      (your sect decides which is open/cheaper), exchange + non-aggression +
-      shared vision, breakable with penalty, AI proposes by the same rules
+- [x] **B4. Alliance system** ✅ (2026-12-16, this batch) —
+      `src/game/diplomacy.js` + `areAllied` as a state predicate beside
+      `sameSide` (no import cycles): **two gated paths** — sect (same faction,
+      may be free) and trade (direct flow OR shared partner via B3
+      `tradeBetween`); cross-sect without trade is refused with the reason.
+      Alliance = **monthly resource exchange** (paid on month boundaries in
+      `tick`, capped by what the payer holds, shortfall noted), **hard
+      non-aggression** (ground attacks, missile launches and strike options
+      refused for both humans and AI — `aiAttack` skips allies) and **shared
+      battle vision** (allied humans receive each other's reports in their
+      queue — pause stays with participants only). **Break** ends the pact at
+      once for a **50-credit reparation** (capped by the breaker's funds).
+      AI proposes monthly by the same rules (`aiDiplomacy` →
+      `proposeAllianceFor` → `aiAccepts`: path + minimum offer + capacity3),
+      auto-forming emergent sect/trade blocs; proposals to humans park as
+      pending (Intel badge) for Accept/Decline.
+      UI: `AllianceDialog` (path chip + locked-path explainer, offer resource
+      + per-turn + duration + totals, accept/decline/break states),
+      Intel → **Diplomacy** section (path status + Propose button, incoming
+      proposals, my pacts with Break, log tail), neighbour `Ally` chip,
+      AttackDialog alliance guard (button disabled + missile note), Activity
+      filter `Diplomacy` + log styling; whitelist `propose/respond/
+      breakAlliance` through the standard action layer (SP + MP one path);
+      `migrateSave` gains an empty container (old saves start unpacted).
+      Tests: `scripts/diplomacy-tests.mjs` **59/59** (in `npm test`),
+      MP-API +9 (over-the-wire propose/respond/break), e2e-SP +6 (full flow:
+      propose → pact chip → break → locked path)
 - [ ] **B5. Supporting work** — data seeding scripts, diplomacy log + alliance
       badges on the map, save/load of diplomacy state
 
@@ -144,7 +168,7 @@ written. Split into: what still has to be **built**, what still has to be
       projections carry the mode
 - [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
       + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
-      create/join/validation ✓, e2e-SP mode UI (50 checks), e2e-MP creates a
+      create/join/validation ✓, e2e-SP mode UI (56 checks), e2e-MP creates a
       BATTLE game end-to-end (editor seed → invite → join side cards → HUD
       meter → shared pause): **33/33**
 - [x] Docs: README "Two game modes" bullet, Rules panel mode section,
@@ -179,9 +203,9 @@ Local suite (all must pass, exact expected results):
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
       `40 passed, 0 failed` · factions `48 passed, 0 failed` · tradeflows
-      `32 passed, 0 failed`
-- [x] `node scripts/multiplayer-tests.mjs` → `85 passed, 0 failed`
-- [x] `node scripts/e2e.mjs` → `50 passed, 0 failed`, **zero console errors**
+      `32 passed, 0 failed` · diplomacy `59 passed, 0 failed`
+- [x] `node scripts/multiplayer-tests.mjs` → `94 passed, 0 failed`
+- [x] `node scripts/e2e.mjs` → `56 passed, 0 failed`, **zero console errors**
 - [x] `node scripts/e2e-mp.mjs` → `33 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
@@ -219,8 +243,9 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       timestamps, sender colours), input with1–200 char server-side rules
       and rate limit (30/min), "X typing…" indicator, persisted with the room
       (last100), seated-players-only read/write. Tests: multiplayer-tests
-      **85/85** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions),
-      e2e-mp **33/33** (send → badge → receive → reply across two sessions)
+      **94/94** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions +
+      B4 alliances over the wire), e2e-mp **33/33** (send → badge → receive →
+      reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion

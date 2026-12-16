@@ -7,7 +7,7 @@ import { playerColor, territoryColor } from '../../ui/colors.js'
 import { isNuclear } from '../../game/nuclear.js'
 import { neighborsOf } from '../../game/geo.js'
 import { relationBetween } from '../../game/alliances.js'
-import { sameSide, bonusPct, discountedCost, bonusFor, factionFor, operatesIn } from '../../game/engine.js'
+import { sameSide, bonusPct, discountedCost, bonusFor, factionFor, operatesIn, areAllied } from '../../game/engine.js'
 import {
   strikeOptions, interceptChance, MISSILE_TIERS, MISSILE_TIERS_LIST,
   MISSILE_BUILD_COST, MISSILE_BUILD_DAYS, BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
@@ -181,6 +181,13 @@ export default function TerritoryPanel({ game, human, ui, setUi, dispatch }) {
                     ) : battleAt ? (
                       <span className="chip chip--warn" title="Another power is fighting there">
                         <Icon name="sword" size={11} /> Battle
+                      </span>
+                    ) : areAllied(game, human?.id, game.territories[n].owner) ? (
+                      <span
+                        className="chip chip--ok"
+                        title="Alliance — non-aggression until it expires or is broken (Intel → Diplomacy)"
+                      >
+                        <Icon name="link" size={11} /> Ally
                       </span>
                     ) : sameSide(game, human?.id, game.territories[n].owner) ? (
                       <span

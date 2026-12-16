@@ -22,6 +22,10 @@ export default function Sidebar({ game, human, ui, setUi, dispatch }) {
   const activeBattles = Object.values(game.battles).filter((b) => b.state === 'active').length
 
   const badge = ui.tab === 'orders' ? activeOrders + activeBattles : 0
+  // B4: unanswered alliance proposals need an answer (Intel tab badge)
+  const intelBadge = (game.diplomacy?.proposals || []).filter(
+    (p) => p.status === 'pending' && p.to === human?.id
+  ).length
 
   const panelProps = { game, human, ui, setUi, dispatch }
 
@@ -40,6 +44,7 @@ export default function Sidebar({ game, human, ui, setUi, dispatch }) {
             <span style={{ position: 'relative' }}>
               <Icon name={tb.icon} size={17} />
               {tb.key === 'orders' && badge > 0 && <span className="tab__badge">{badge}</span>}
+              {tb.key === 'intel' && intelBadge > 0 && <span className="tab__badge">{intelBadge}</span>}
             </span>
             {tb.label}
           </button>

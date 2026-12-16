@@ -24,6 +24,7 @@
 
 import { ADJACENCY, centroidFor, featureFor as FEATURE_BY_NAME } from './geo.js'
 import { isNuclear } from './nuclear.js'
+import { areAllied } from './state.js'
 
 /** @typedef {'srbm'|'mrbm'|'icbm'|'cruise'} MissileTier */
 
@@ -230,6 +231,7 @@ export function strikeOptions(s, playerId, to) {
     const pb = s.players[target.owner]
     if (pa && pb && pa.side && pa.side === pb.side) return out
   }
+  if (areAllied(s, playerId, target.owner)) return out // B4: pact is active
   for (const t of Object.values(s.territories)) {
     if (t.owner !== playerId || !t.arsenal) continue
     for (const tier of MISSILE_TIERS_LIST) {

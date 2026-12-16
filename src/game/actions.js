@@ -15,6 +15,7 @@ import {
   abandonAttack, withdrawDefense, queueMissileFor,
   queueMissileBuildFor, queueBmdBuildFor, tradeFor,
   advanceReportFor, setAutoPause, setSpeed, togglePause,
+  proposeAllianceFor, respondProposalFor, breakAllianceFor,
 } from './engine.js'
 
 const isStr = (v, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max
@@ -65,6 +66,13 @@ const ACTIONS = {
   resume: (s, me) => setSpeed(s, 1, 'manual', me),
   toggle: (s, me) => togglePause(s, 'manual', me),
   speed: (s, me, a) => (Number.isInteger(a.speed) && a.speed >= 1 && a.speed <= 3 ? setSpeed(s, a.speed, 'manual', me) : null),
+  // B4 diplomacy — the engine re-checks every rule (paths, terms,
+  // capacity, ownership); a valid proposal can still be refused by
+  // the rules, which returns the state with the reason in the log
+  propose: (s, me, a) =>
+    isId(a.target) && a.terms && typeof a.terms === 'object' ? proposeAllianceFor(s, a.target, a.terms, me) : null,
+  respond: (s, me, a) => (isId(a.id) && typeof a.accept === 'boolean' ? respondProposalFor(s, a.id, a.accept, me) : null),
+  breakAlliance: (s, me, a) => (isId(a.id) ? breakAllianceFor(s, a.id, me) : null),
 }
 
 /**

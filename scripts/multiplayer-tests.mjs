@@ -409,6 +409,60 @@ try {
   r = await api('POST', `/api/games/${token}/chat/typing`, { body: { on: false }, profile: 'B' })
   ok(r.status === 200, 'typing indicator cleared')
 
+  // ---------- B4 alliances over the wire (before the rate-limit flood) ----------
+  console.log('\n— alliances (B4) —')
+  // France ↔ Germany = direct trade → the trade path; a zero offer is refused WITH reason
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'propose', target: bId, terms: { res: 'credits', perTurn: 0, days: 90 } } },
+    profile: 'A',
+  })
+  ok(r.status === 200, 'propose action accepted by the route', `status=${r.status}`)
+  ok((r.json.state.diplomacy?.alliances || []).length === 0, 'zero offer on the trade path forms no pact')
+  ok((r.json.state.diplomacy?.log || []).some((l) => /needs a real offer/.test(l.text)),
+    'refusal reason reaches the diplomacy log')
+
+  // a real offer → pending proposal (the target is human, so THEY answer)
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'propose', target: bId, terms: { res: 'credits', perTurn: 5, days: 90 } } },
+    profile: 'A',
+  })
+  const pendingId = (r.json.state.diplomacy?.proposals || []).find(
+    (p) => p.status === 'pending' && p.from === aId && p.to === bId
+  )?.id
+  ok(r.status === 200 && pendingId !== undefined, 'valid offer to a human → pending proposal')
+
+  // B accepts → pact forms (same rules as the AI)
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'respond', id: pendingId, accept: true } },
+    profile: 'B',
+  })
+  const pact = (r.json.state.diplomacy?.alliances || []).find((al) => al.status === 'active')
+  ok(r.status === 200 && pact !== undefined && pact.path === 'trade' && pact.perTurn === 5,
+    'accept → active trade pact (5 cr/turn,90 days)')
+  ok((r.json.state.diplomacy?.proposals || []).filter((p) => p.status === 'pending').length === 0,
+    'proposal consumed')
+
+  // B breaks it → dead at once + reparations paid to the former ally
+  const bCreditsBefore = r.json.state.players[bId].res.credits
+  const aCreditsBefore = r.json.state.players[aId].res.credits
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'breakAlliance', id: pact.id } },
+    profile: 'B',
+  })
+  ok(r.status === 200 && r.json.state.diplomacy.alliances.find((al) => al.id === pact.id).status === 'broken',
+    'break → pact dead')
+  // ticks between the two calls add fractional income → tolerance, not equality
+  ok(Math.abs((r.json.state.players[bId].res.credits - bCreditsBefore) + 50) <= 5 &&
+    Math.abs((r.json.state.players[aId].res.credits - aCreditsBefore) - 50) <= 5,
+    'breaker pays50 credits of reparations to the former ally (±tick drift)')
+
+  // malformed payloads never reach the engine
+  r = await api('POST', `/api/games/${token}/actions`, {
+    body: { action: { type: 'propose', target: bId } },
+    profile: 'A',
+  })
+  ok(r.status === 400, `propose without terms →400 (${r.status})`)
+
   // ---------- rate limit (last: it blocks the profile for a minute) ----------
   console.log('\n— rate limit —')
   let limited = false

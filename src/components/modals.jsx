@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icons.jsx'
-import { territoryCounts } from '../game/engine.js'
+import { territoryCounts, areAllied } from '../game/engine.js'
 import { UNITS, armyCount } from '../game/units.js'
 import { formatDate } from '../game/engine.js'
 import { playerColor } from '../ui/colors.js'
@@ -29,9 +29,15 @@ function Modal({ title, icon, onClose, children, footer, wide }) {
 // Battle report (auto-shown when a battle ends)
 // ------------------------------------------------------------
 export function ReportModal({ game, dispatch, human }) {
-  // ONLY battles you take part in reach your screen — other commanders'
-  // (and AI vs AI) reports live in their own queues / the battle history
-  const mine = (r) => human && (r.attacker === human.id || r.defender === human.id)
+  // Battles YOU fight — plus your ALLIES' (B4 shared vision) — reach
+  // your screen; other commanders' (and AI vs AI) reports live in their
+  // own queues / the battle history
+  const mine = (r) =>
+    human &&
+    (r.attacker === human.id ||
+      r.defender === human.id ||
+      areAllied(game, human.id, r.attacker) ||
+      areAllied(game, human.id, r.defender))
   const queue = (game.reportQueue || []).filter(mine)
   const r = queue[0]
   const auto = !!game.autoPause.autoPass

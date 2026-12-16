@@ -9,9 +9,11 @@ import { ADJACENCY } from './geo.js'
 import {
   queueRecruitFor, queueUpgradeFor, queueMoveFor, startAttackFor,
   abandonAttack, withdrawDefense, setAiSchedule,
+  areAllied, alliancePathFor, proposeAllianceFor, alliancesOf, MAX_ACTIVE,
 } from './engine.js'
 import { AI, UPGRADES } from './config.js'
 import { relationBetween } from './alliances.js'
+import { tradeBetween } from './tradeflows.js'
 import { isNuclear } from './nuclear.js'
 import { queueMissileFor } from './engine.js'
 import { MISSILE_TIERS_LIST, strikeOptions } from './missiles.js'
@@ -338,6 +340,8 @@ function aiAttack(s, playerId, diff) {
         // political bloc) NEVER fight each other
         const home = n.players[playerId].home
         if (relationBetween(home, nb)) continue
+        // B4: live non-aggression pacts are hard for the AI too
+        if (areAllied(n, playerId, to.owner)) continue
         // commercial interests: never bite your best customer/supplier
         const share = partnerShare(trade, nb)
         if (share >= 12) continue
@@ -417,9 +421,57 @@ export function aiCycle(s, playerId) {
   const weak = ownPower < 15
 
   let n = setAiSchedule(s, playerId, s.clock.day + diff.cycleDays * (weak ? 2.5 : 1))
+  n = aiDiplomacy(n, playerId) // B4: one proposal per nation per month
   n = aiRecruit(n, playerId, diff)
   n = aiManageBattles(n, playerId, diff)
   if (!weak) n = aiMove(n, playerId, diff)
   n = aiAttack(n, playerId, diff)
   return n
+}
+
+// ------------------------------------------------------------
+// B4 diplomacy — monthly: propose to the strongest-affinity
+// partner with an open path, by the SAME rules humans obey
+// (path + minimum offer + capacity — `proposeAllianceFor` runs
+// the full gauntlet either way).
+// ------------------------------------------------------------
+function aiDiplomacy(s, playerId) {
+  const d = s.diplomacy
+  if (!d || s.clock.day < 30) return s // let the world settle first
+  const months = d.aiMonth || (d.aiMonth = {})
+  const month = Math.floor(s.clock.day / 30)
+  if ((months[playerId] ?? -1) === month) return s
+  months[playerId] = month
+  const me = s.players[playerId]
+  if (!me || me.eliminated) return s
+  if (d.proposals.some((p) => p.status === 'pending' && p.from === playerId)) return s // one outbound at a time
+  const live = (id) =>
+    alliancesOf(s, id).filter((al) => al.status === 'active' && s.clock.day < al.untilDay).length
+  if (live(playerId) >= MAX_ACTIVE) return s
+
+  const aData = s.territories[me.home]?.data
+  let best = null
+  for (const other of s.players) {
+    if (other.id === playerId || other.eliminated) continue
+    if (areAllied(s, playerId, other.id)) continue
+    if (live(other.id) >= MAX_ACTIVE) continue
+    if (d.proposals.some((p) => p.status === 'pending' && ((p.from === playerId && p.to === other.id) || (p.from === other.id && p.to === playerId)))) continue
+    const path = alliancePathFor(s, playerId, other.id)
+    if (!path.ok) continue
+    const bData = s.territories[other.home]?.data
+    const { direct, shared } = tradeBetween(aData, bData)
+    // affinity: kindred sect first, then real trade ties; humans get a
+    // nudge so players actually receive proposals (ties break by id → stable)
+    const score = (path.path === 'sect' ? 120 : 0) + direct.length * 35 + shared.length * 10 + (other.isAI ? 0 : 8)
+    if (!best || score > best.score || (score === best.score && other.id < best.other.id)) {
+      best = { other, path, score }
+    }
+  }
+  if (!best) return s
+
+  const perTurn = best.path.path === 'sect'
+    ? 0 // kindred pacts can be free
+    : Math.max(1, Math.min(15, Math.floor((me.res.credits || 0) / 60)))
+  const terms = { res: 'credits', perTurn, days: 180 }
+  return proposeAllianceFor(s, best.other.id, terms, playerId)
 }

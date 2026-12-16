@@ -3,7 +3,7 @@
 // resolution (B6). Split out of engine.js; depends only on the
 // leaf modules (state utils, missile math, nuclear, bases).
 // ============================================================
-import { clone, pushLog, humanId, canAfford, pay, armyStr, sameSide } from './state.js'
+import { clone, pushLog, humanId, canAfford, pay, armyStr, sameSide, areAllied } from './state.js'
 import {
   MISSILE_TIERS, MISSILE_TIERS_LIST, MISSILE_BUILD_COST, MISSILE_BUILD_DAYS,
   BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost, distanceKm, inRange, interceptChance,
@@ -51,9 +51,10 @@ export function queueMissileFor(s, from, to, tier, playerId) {
   if (!src || !dst || !conf || s.winner !== null) return s
   if (dst.owner === null || dst.owner === playerId) return s
   if (sameSide(s, playerId, dst.owner)) return s // battle mode: no friendly fire
-  // diplomacy: treaties are breakable — a missile strike on an ally is
-  // allowed exactly like a ground assault (the UI shows the pariah
-  // warning); nuclear heartlands still invite a response
+  if (areAllied(s, playerId, dst.owner)) return s // B4: non-aggression pact (break it first)
+  // diplomacy: encoded TREATY blocs (NATO-style) are breakable — striking
+  // one shows the pariah warning exactly like a ground assault; nuclear
+  // heartlands still invite a response
   const home = s.players[playerId]?.home
   const targetHome = s.players[dst.owner]?.home
   if (isNuclear(to) && targetHome === to) return s

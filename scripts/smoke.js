@@ -234,7 +234,11 @@ const elapsed = Date.now() - t0
 assertInvariants(g, 'end')
 
 const counts = territoryCounts(g)
-const battlesSeen = g.log.filter((l) => l.kind === 'conquest').length
+// count CONQUESTS from the persistent battle history first (the game
+// log is capped at300 and diplomacy traffic may evict old war lines)
+const battlesSeen =
+  g.history.filter((h) => h.outcome === 'conquered').length ||
+  g.log.filter((l) => l.kind === 'conquest').length
 conquered = battlesSeen
 
 console.log(`-- simulated ${Math.floor(g.clock.day)} game-days in ${elapsed}ms`)

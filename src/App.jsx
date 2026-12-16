@@ -13,7 +13,7 @@ import Sidebar from './components/Sidebar.jsx'
 import Tutorial, { TOUR_STEPS } from './components/Tutorial.jsx'
 import AuthModal from './components/AuthModal.jsx'
 import { authMe, authLogout } from './auth/api.js'
-import { AttackDialog, MoveDialog } from './components/dialogs.jsx'
+import { AttackDialog, MoveDialog, AllianceDialog } from './components/dialogs.jsx'
 import { ReportModal, VictoryModal, SettingsModal, SourcesModal } from './components/modals.jsx'
 import JoinScreen from './components/JoinScreen.jsx'
 import ChatDock from './components/ChatDock.jsx'
@@ -563,6 +563,15 @@ export default function App() {
               game={view}
               human={human}
               from={ui.dialog.from}
+              to={ui.dialog.to}
+              dispatch={dispatch}
+              onClose={closeDialog}
+            />
+          )}
+          {ui.dialog?.type === 'alliance' && (
+            <AllianceDialog
+              game={view}
+              human={human}
               to={ui.dialog.to}
               dispatch={dispatch}
               onClose={closeDialog}
