@@ -67,6 +67,9 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   editor (totals per unit type, missiles, GDP and a strength bar), no friendly
   fire, and the war ends only when one side is wiped out. The HUD shows
   `Side A56 % vs Side B44 %` instead of conquest progress.
+- **In-game chat** — a discrete icon with an unread badge opens the team chat:
+  sender colours, hover timestamps, “typing…” indicator,1–200 character
+  messages enforced server-side, persisted with the room. No popups, ever.
 - **Rules & guided tour** — a step-by-step walkthrough on first run, replayable anytime
   (`?` opens the rules reference with every formula, cost and cap).
 - **Keyboard first** — `Space` pause, `1` `2` `3` speeds, `Enter` confirm, `Esc` close,
@@ -184,7 +187,7 @@ reachable, otherwise a local JSON file — same interface. Full source tables:
 ## Testing — validated against real history, in CI
 
 ```bash
-npm test              # smoke + battle tests + war validation + colour-blind + missiles
+npm test              # smoke + battles + wars + colours + missiles + actions
 npm run test:e2e      # full browser test, single player (Chromium)
 npm run test:e2e:mp   # multiplayer browser test — two isolated sessions
 ```
@@ -216,16 +219,21 @@ predicted duration lands within ±2.5× of history:
 - `test:battles` — 64 semantic assertions: supremacy, home advantage, focus fire, break rule,
   durations, estimate monotonicity, auto-commit, logistics, nuclear deterrence, reinforce
   rules, battle history.
-- `test:missiles` — 62 assertions: range gates, BMD interception, production, BMD upgrades,
+- `test:missiles` — 67 assertions: range gates, BMD interception (deterministic
+  contract: an intercepted strike deals zero damage), production, BMD upgrades,
   foreign-base launches, mid-battle strikes.
+- `test:actions` — 61 checks sweeping **every** action type through the layer that
+  ships to the server: ownership refusals, object commitment, pause holds, report
+  scoping, battle-mode sides, totals/auto-balance.
 - `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` — 37 checks in real Chromium: entry choice, landing, mandatory auth, guided
-  tour, refresh persistence, map, tooltips, recruitment, intel, data layers, time controls.
-  Zero console errors.
-- `test:e2e:mp` — 21 checks across **two isolated browser sessions**: create → invite link →
-  join with a free country → both watch the same live world → cross-client order sync →
-  shared pause (nobody unpauses while someone holds). Zero console errors. Both e2e suites
-  clean up their test accounts so the rankings stay pristine.
+- `test:e2e` — 41 checks in real Chromium: entry choice, mode picker + victory slider,
+  landing, mandatory auth, guided tour, refresh persistence, map, tooltips, recruitment,
+  intel, data layers, time controls, attack dialog (missiles + no-scroll). Zero console errors.
+- `test:e2e:mp` — 29 checks across **two isolated browser sessions**: creates a **Battle**
+  game end-to-end (side editor → invite link → join with side cards → HUD meter), shared
+  world tick, cross-client order sync, shared pause, chat round-trip (badge → receive →
+  reply). Zero console errors. Both e2e suites clean up their test accounts so the
+  rankings stay pristine.
 
 ## Architecture
 

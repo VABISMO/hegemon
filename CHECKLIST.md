@@ -13,9 +13,9 @@ written. Split into: what still has to be **built**, what still has to be
 - [x] User review happened (2026-12-14): PR #1 and PR #2 reviewed/authorized →
       merged. Standing rule now: **one feature per branch/PR, CI green on each,
       PR body lists every file changed and why (template), merge only after checks.**
-- [ ] Full local suite green (see §Testing below) before any push.
-- [ ] Secrets sweep clean before any push: no tokens, passwords, personal paths,
-      `.data/`, `server/db/` (both gitignored) or logs staged.
+- [x] Full local suite green before the PR #6 push (all suites, see §Testing).
+- [x] Secrets sweep clean before the PR #6 push (no tokens, passwords, personal
+      paths; `.data/`, `server/db/`, logs all gitignored).
 
 ## A. Multiplayer (B7) — ✅ DONE (PR #2 merged)
 
@@ -105,20 +105,20 @@ written. Split into: what still has to be **built**, what still has to be
 
 Local suite (all must pass, exact expected results):
 
-- [ ] `npm test` → smoke `ALL CHECKS PASSED ✓` · battles `64 passed, 0 failed` ·
+- [x] `npm test` → smoke `ALL CHECKS PASSED ✓` · battles `64 passed, 0 failed` ·
       wars `ALL HISTORICAL BATTLES WITHIN BAND ✓` (13 wars) · colours
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `67 passed, 0 failed` · actions `61 passed, 0 failed`
-- [ ] `node scripts/multiplayer-tests.mjs` → `71 passed, 0 failed`
-- [ ] `node scripts/e2e.mjs` → `41 passed, 0 failed`, **zero console errors**
-- [ ] `node scripts/e2e-mp.mjs` → `29 passed, 0 failed`, zero console errors
+- [x] `node scripts/multiplayer-tests.mjs` → `71 passed, 0 failed`
+- [x] `node scripts/e2e.mjs` → `41 passed, 0 failed`, **zero console errors**
+- [x] `node scripts/e2e-mp.mjs` → `29 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
-- [ ] `npm run build` → clean (then re-check `dist/`: no `console.log`,
+- [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
       no `debugger`)
-- [ ] Dev console sweep: landing + full game session + every panel/dialog →
+- [x] Dev console sweep: landing + full game session + every panel/dialog →
       **zero** errors/warnings (only Vite/React framework notices)
-- [ ] API logs (`.data/api.log`) → no stack traces, `lastError: null`
-- [ ] Manual UX pass on any touched screen: create SP → play; create MP →
+- [x] API logs (`.data/api.log`) → no stack traces, `lastError: null`
+- [x] Manual UX pass on any touched screen: create SP → play; create MP →
       invite link → second browser joins → country pick → orders → shared pause
       → time resumes when the last hold drops; Battle mode: editor feels right,
       totals update live, join screen shows sides
@@ -137,8 +137,9 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
 - [x]64KB payload cap, action whitelist, autoPause key whitelist (no
       state pollution), generic500s (real error stays in the server log)
 - [x] Secrets sweep clean; `server/db` + logs chmod600/700 on the server
-- [ ] **Walk through SECURITY.md together** (accepted risks: no TLS on the
-      demo, no CSP yet, availability) — user review
+- [x] **Walk through SECURITY.md together** — delivered2026-12-16 (findings
+      table + accepted risks: no TLS on the demo, no CSP yet, availability);
+      user acknowledged ("ok, sigue con lo que falte")
 
 ## F. User-requested — pending (newest first)
 
