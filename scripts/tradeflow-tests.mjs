@@ -14,8 +14,9 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { SNAPSHOT } = await import(path.join(ROOT, 'src', 'data', 'index.js'))
 const {
   flowsFor, exportPartners, importPartners, tradeBetween, fmtUsd, flowTotals,
-  FLOW_YEAR, FLOW_SOURCES,
+  buildTradeFlows, FLOW_YEAR, FLOW_SOURCES,
 } = await import(path.join(ROOT, 'src', 'game', 'tradeflows.js'))
+import fs from 'node:fs'
 
 let pass = 0
 let fail = 0
@@ -127,6 +128,39 @@ check(between.direct.some((f) => f.seller === 'A' && f.buyer === 'B') &&
 check(between.shared.length === 1 && between.shared[0] === 'C', 'shared trade partner C identified')
 const noLink = tradeBetween(a, { name: 'Z', exports: 1, imports: 1, trade: { exp: [{ name: 'Y', share: 99 }], imp: [] } })
 check(noLink.direct.length === 0 && noLink.shared.length === 0, 'no link → empty gates')
+
+// ----------4b. DB seed shape + store roundtrip (B5) ----------
+console.log('\n— buildTradeFlows & weekly seed —')
+const all = buildTradeFlows(SNAPSHOT)
+check(all.length >= SNAPSHOT.length * 2, `dataset seeds ${all.length} flow rows`)
+check(all.every((f) => typeof f.seller === 'string' && typeof f.buyer === 'string' &&
+  typeof f.goods === 'string' && Number.isFinite(f.value_usd) && f.value_usd >= 0 && f.year === FLOW_YEAR &&
+  typeof f.source === 'string'),
+  'every seed row is schema-clean')
+check(buildTradeFlows(null).length === 0 && buildTradeFlows([]).length === 0, 'buildTradeFlows defensive empties')
+{
+  // isolated JSON store (DATA_DIR decides the location at module load)
+  const dir = path.join(ROOT, '.data', `.flows-test-${Date.now()}`)
+  process.env.DATA_DIR = dir
+  process.env.DATA_STORE = 'file'
+  const store = await import(path.join(ROOT, 'server', 'store.js'))
+  const mode = await store.initStore()
+  check(mode === 'file', `isolated JSON store for the seed test (${mode})`)
+  await store.replaceAllOf('trade_flows', all.slice(0, 5))
+  const back = await store.allOf('trade_flows')
+  check(back.length === 5 && back[0].seller === all[0].seller, 'trade_flows round-trips through the store facade')
+  // the real weekly sync seeds the collection (WB live or offline fallback)
+  const { runSync } = await import(path.join(ROOT, 'server', 'sync.js'))
+  await runSync({ verbose: false })
+  const seeded = await store.allOf('trade_flows')
+  const meta = await store.getMeta()
+  check(seeded.length === all.length, `runSync seeds trade_flows (${seeded.length}/${all.length})`)
+  check(meta.tradeFlows === all.length, 'meta records the seeded row count')
+  await store.closeStore()
+  fs.rmSync(dir, { recursive: true, force: true })
+  delete process.env.DATA_DIR
+  delete process.env.DATA_STORE
+}
 
 // ----------5. fmtUsd ----------
 console.log('\n— fmtUsd —')

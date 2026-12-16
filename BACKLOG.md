@@ -1,6 +1,6 @@
 # HEGEMON — Backlog (post-v1)
 
-Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅, B2 ✅, B3 ✅ and B4 ✅ implemented, B5 in progress.
+Features agreed with the user for **version 2**. v1 shipped → **B1–B5 all implemented ✅** (B1 balance, B2 factions, B3 trade flows, B4 alliances, B5 support).
 
 ## B1. Choose your country at game start ✅ IMPLEMENTED (2026-12-16)
 
@@ -114,7 +114,26 @@ Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocke
 - Your chosen sect (B2) decides which path is open/cheaper. Cross-sect alliances require a trade route instead.
 - AI must propose/reject alliances using the same rules; alliance UI: proposal modal (offer X resources/turn, duration, terms).
 
-## B5. Supporting work
+## B5. Supporting work ✅ IMPLEMENTED (2026-12-16)
+
+- **Data seeding (same weekly pattern as v1)**: `buildTradeFlows` flattens
+  the whole country dataset into `trade_flows` rows
+  (`{seller, buyer, goods, value_usd, year, source}`); `npm run data:sync`
+  regenerates the collection after every World Bank refresh and records
+  `meta.tradeFlows`; a generic store facade (`allOf`/`replaceAllOf`) writes
+  it to either backend; public **`GET /api/trade-flows`** serves it (with
+  `?country=` filtering, deriving on the fly when the store is cold).
+- **Diplomacy log**: shipped with B4 — ledger in Intel → Diplomacy (last
+  entries) + the Activity `Diplomacy` filter; verified here end-to-end.
+- **Alliance badges on the map**: the **`🤝 My alliances` data layer**
+  (my colour stays, partners glow `#34d399`, the rest dims), a **🤝 marker
+  badge** with "Allied with you — non-aggression" on every partner's
+  territory, and `· 🤝 allied` in the hover tooltip.
+- **Save/load of diplomacy state**: rides the game state (SP localStorage +
+  MP rooms) with the B4 `migrateSave` backfill — a JSON roundtrip and the
+  migration defaults are asserted in the test suites.
+- **Tests**: `tradeflows` +7 (**39/39**, incl. a real `runSync` seeding
+  1418 rows into an isolated store), MP-API +2, e2e +3.
 - Data seeding scripts for Comtrade/SIPRI snapshots (same weekly-sync pattern as v1).
 - Diplomacy log + alliance badges on the map.
 - Save/load of diplomacy state.

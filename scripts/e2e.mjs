@@ -291,6 +291,29 @@ await clickByText('.cmd-panel button', 'Send proposal')
 await sleep(500)
 check(await page.evaluate(() => document.body.textContent.includes('Allied with China')),
   'pact forms → dossier shows the alliance chip')
+
+// B5: the pact is visible on the map — layer + partner badge
+const layerOpts = await page.$eval('.layer-ctrl select', (sel) => [...sel.options].map((o) => o.value))
+check(layerOpts.includes('allies'), 'map offers the My-alliances layer')
+await page.evaluate(() => {
+  const sel = document.querySelector('.layer-ctrl select')
+  const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set
+  set.call(sel, 'allies')
+  sel.dispatchEvent(new Event('change', { bubbles: true }))
+})
+await sleep(400)
+check(await page.evaluate(() => document.querySelectorAll('path[fill="#34d399"]').length >= 1),
+  'allied territory glows in the My-alliances layer')
+check(await page.evaluate(() => [...document.querySelectorAll('g > title')].some((t) => /Allied with you/.test(t.textContent))),
+  'partner land carries the 🤝 badge')
+await page.evaluate(() => {
+  const sel = document.querySelector('.layer-ctrl select')
+  const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set
+  set.call(sel, 'owner')
+  sel.dispatchEvent(new Event('change', { bubbles: true }))
+})
+await sleep(200)
+
 await clickByText('button', 'Break (')
 await sleep(500)
 const afterBreak = await page.evaluate(() => document.body.textContent.includes('Allied with China'))

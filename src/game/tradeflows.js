@@ -162,6 +162,18 @@ export function flowsFor(row) {
 }
 
 /**
+ * The DB seed shape (B5): every flow row for a whole dataset in one
+ * flat list — what `data:sync` stores in the `trade_flows` collection
+ * and what `GET /api/trade-flows` serves.
+ * @param {object[]} rows country dataset
+ * @returns {Array<{seller: string, buyer: string, goods: string, value_usd: number, year: number, source: string}>}
+ */
+export function buildTradeFlows(rows) {
+  if (!Array.isArray(rows)) return []
+  return rows.flatMap((r) => flowsFor(r))
+}
+
+/**
  * Direct trade relationship between two countries (either direction,
  * goods or arms) — one of the two gates for a B4 trade-path alliance.
  * @param {object} a country row
