@@ -51,6 +51,8 @@ check(await page.$('#country'), 'nation selector present')
 check((await page.$eval('#country', (s) => s.options.length)) >= 170, 'every real nation is listed')
 check(await page.evaluate(() => [...document.querySelectorAll('button')].some((b) => /Sign in/.test(b.textContent))), 'sign-in / register button present')
 check((await page.$$eval('select', (n) => n.length)) >= 2, 'difficulty selector present')
+check((await page.$$('.mode-pick__opt')).length === 2, 'game mode picker offers Conquest + Battle')
+check(!!(await page.$('#victory-share')), 'victory share slider present (conquest default)')
 check((await page.$eval('.setup__title', (n) => n.textContent)).includes('HEGEMON'), 'brand present')
 
 // ---------- 2. start ----------

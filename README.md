@@ -61,6 +61,12 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   anybody can hold it to think, and time only resumes when *nobody* holds it anymore.
 - **Rankings** — public leaderboards on the landing: top players, top countries and the
   full match archive with per-game detail sheets (participants, winner, battles fought).
+- **Two game modes** — pick at creation, solo or multiplayer:
+  **Conquest** with a configurable victory share (10–90 %, default 50 %), or
+  **Battle**: every country assigned to Side A/B with a live force-balancing
+  editor (totals per unit type, missiles, GDP and a strength bar), no friendly
+  fire, and the war ends only when one side is wiped out. The HUD shows
+  `Side A56 % vs Side B44 %` instead of conquest progress.
 - **Rules & guided tour** — a step-by-step walkthrough on first run, replayable anytime
   (`?` opens the rules reference with every formula, cost and cap).
 - **Keyboard first** — `Space` pause, `1` `2` `3` speeds, `Enter` confirm, `Esc` close,
@@ -224,8 +230,10 @@ predicted duration lands within ±2.5× of history:
 ## Architecture
 
 ```
-src/game/        real-time engine (tick, orders, battles, logistics, missiles, bases),
-                 AI, combat formulas, geometry, alliances, sanctions, nuclear deterrence
+src/game/        real-time engine: engine.js (tick, orders, battles, economy),
+                 state.js (shared state utilities — leaf module),
+                 arsenal.js (missile launch/production/impact), sides.js (battle
+                 modes), plus AI, combat formulas, geometry, diplomacy, sanctions
 src/data/        bundled snapshot (offline fallback) + loader (DB first)
 src/ui, src/components   design system, SVG icon set, landing, map, panels, modals
 server/          REST API (node:http), MongoDB/file store, World Bank sync, auth

@@ -69,12 +69,16 @@ function persist(room) {
     name: room.meta.name,
     isPublic: room.meta.isPublic,
     difficulty: room.meta.difficulty,
+    mode: room.meta.mode || 'conquest',
+    sides: room.meta.sides || null,
+    victoryShare: room.meta.victoryShare || 0.5,
     host: room.meta.host,
     players: room.meta.players,
     createdAt: room.meta.createdAt,
     rev: room.rev,
     day: Math.floor(room.state.clock.day),
     winner: room.state.winner !== null,
+    chat: room.chat.slice(-100),
     state: room.state,
   }
   writeChain = writeChain.then(() => saveGame(doc)).catch(() => {})
@@ -101,6 +105,9 @@ function roomFromDoc(doc) {
       name: doc.name,
       isPublic: !!doc.isPublic,
       difficulty: doc.difficulty || 'normal',
+      mode: doc.mode || 'conquest',
+      sides: doc.sides || null,
+      victoryShare: doc.victoryShare || 0.5,
       host: doc.host || null,
       players: Array.isArray(doc.players) ? doc.players : [],
       createdAt: doc.createdAt || null,
@@ -111,6 +118,8 @@ function roomFromDoc(doc) {
     lastSavedAt: Date.now(),
     dirty: false,
     seen: new Map(), // userId → last in-game activity (lobby presence)
+    chat: Array.isArray(doc.chat) ? doc.chat.slice(-100) : [],
+    typing: new Map(), // userId → timestamp of the last "typing" ping
   }
 }
 
@@ -159,8 +168,26 @@ export async function createMultiGame(opts, user) {
   if (!E.PLAYABLE_NAMES.includes(country)) throw badRequest('Pick a valid country.')
   if (typeof opts.isPublic !== 'boolean') throw badRequest('Visibility must be public or private.')
 
+  // game mode (B8): conquest keeps a configurable victory share,
+  // battle requires a complete two-side split of the world
+  const mode = opts.mode === 'battle' ? 'battle' : 'conquest'
+  let sides = null
+  let victoryShare = 0.5
+  if (mode === 'battle') {
+    const err = E.validateSides(opts.sides, E.PLAYABLE_NAMES)
+    if (err) throw badRequest(err)
+    sides = { A: [...opts.sides.A], B: [...opts.sides.B] }
+    if (!sides.A.includes(country) && !sides.B.includes(country)) throw badRequest('Your country must be on one of the sides.')
+  } else {
+    const share = Number(opts.victoryShare)
+    if (Number.isFinite(share) && share >= 0.1 && share <= 0.9) victoryShare = share
+    else if (opts.victoryShare !== undefined && opts.victoryShare !== null) {
+      throw badRequest('Victory share must be between 10% and 90%.')
+    }
+  }
+
   const data = await gameData()
-  const state = E.createGame({ country, difficulty, data })
+  const state = E.createGame({ country, difficulty, data, mode, sides, victoryShare })
   const token = randomBytes(9).toString('base64url')
   const seat = { userId: user.id, playerName: user.name, country }
   const room = {
@@ -169,6 +196,9 @@ export async function createMultiGame(opts, user) {
       name,
       isPublic: opts.isPublic,
       difficulty,
+      mode,
+      sides,
+      victoryShare,
       host: { userId: user.id, name: user.name },
       players: [seat],
       createdAt: new Date().toISOString(),
@@ -179,6 +209,8 @@ export async function createMultiGame(opts, user) {
     lastSavedAt: Date.now(),
     dirty: true,
     seen: new Map(),
+    chat: [],
+    typing: new Map(),
   }
   rooms.set(token, room)
   await persist(room)
@@ -240,6 +272,7 @@ export async function listPublicGames() {
       token: doc.token,
       name: doc.name || 'Untitled war',
       difficulty: doc.difficulty || 'normal',
+      mode: doc.mode || 'conquest',
       host: doc.host?.name || '—',
       players: Array.isArray(doc.players) ? doc.players.length : 0,
       day: (doc.day ?? 0) + 1,
@@ -278,18 +311,22 @@ function projectMeta(room) {
 export async function gameMeta(token, user) {
   const room = await getRoom(token)
   if (!room) throw notFound('Game not found.')
+  const E = await loadEngine() // bundle carries the sides helpers
   const seat = user ? seatOf(room, user.id) : null
   return {
     token: room.token,
     name: room.meta.name,
     isPublic: room.meta.isPublic,
     difficulty: room.meta.difficulty,
+    mode: room.meta.mode || 'conquest',
+    sides: room.meta.sides || null,
+    victoryShare: room.meta.victoryShare || 0.5,
     host: room.meta.host?.name || '—',
     day: Math.floor(room.state.clock.day) + 1,
     winner: room.state.winner !== null,
     players: room.meta.players.map((p) => {
       const sp = room.state.players.find((x) => x.name === p.country)
-      return { name: p.playerName, country: p.country, colorIdx: sp?.colorIdx ?? 0 }
+      return { name: p.playerName, country: p.country, colorIdx: sp?.colorIdx ?? 0, side: E.sideOfCountry(p.country, room.meta.sides) }
     }),
     taken: room.meta.players.map((p) => p.country),
     seated: seat ? playerIdOf(room, user.id) : null,
@@ -306,11 +343,20 @@ export async function gameMeta(token, user) {
  * revision the response is just `{ rev }` (cheap poll).
  * @returns {Promise<{rev: number, state?: object}>}
  */
+const pollStamps = new Map()
+
 export async function stateFor(token, user, sinceRev) {
   const room = await getRoom(token)
   if (!room) throw notFound('Game not found.')
   if (!seatOf(room, user.id)) throw forbidden('Join the game first.')
   room.seen.set(user.id, Date.now()) // presence: this seat is connected
+  // rolling rate limit (polls are cheap but unbounded floods are not)
+  const pkey = `${token}:${user.id}`
+  const now = Date.now()
+  const stamps = (pollStamps.get(pkey) || []).filter((t) => now - t < 10000)
+  stamps.push(now)
+  pollStamps.set(pkey, stamps)
+  if (stamps.length > 150) throw rateLimited('Slow down the polling.')
   if (Number(sinceRev) === room.rev) return { rev: room.rev }
   return { rev: room.rev, state: room.state }
 }
@@ -426,6 +472,92 @@ export async function getRankings() {
     countries: rank([...byCountry.values()]),
     matches: matches.slice(0, 60),
   }
+}
+
+// ------------------------------------------------------------
+// In-game chat (B9) — seated players only, plain text, rate-limited
+// ------------------------------------------------------------
+
+const chatStamps = new Map()
+
+/**
+ * Post one chat message as a seated player.
+ * @param {string} token room invite token
+ * @param {{id: string, name: string}} user authenticated account
+ * @param {string} text raw message (trimmed server-side)
+ * @returns {Promise<object>} {rev, chat: last100}
+ */
+export async function sendChat(token, user, text) {
+  const room = await getRoom(token)
+  if (!room) throw notFound('Game not found.')
+  const seat = seatOf(room, user.id)
+  if (!seat) throw forbidden('Join the game first.')
+
+  const key = `${token}:${user.id}`
+  const now = Date.now()
+  const stamps = (chatStamps.get(key) || []).filter((t) => now - t < 60000)
+  stamps.push(now)
+  chatStamps.set(key, stamps)
+  if (stamps.length > 30) throw rateLimited('Slow down the chat.')
+
+  const msg = String(text || '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+  if (!msg || msg.length > 200) throw badRequest('Message must be1–200 characters.')
+
+  const colorIdx = room.state.players.find((p) => p.name === seat.country)?.colorIdx ?? 0
+  room.chat.push({
+    id: `${now}-${randomBytes(4).toString('hex')}`,
+    userId: user.id,
+    name: seat.playerName,
+    colorIdx,
+    text: msg,
+    at: new Date(now).toISOString(),
+  })
+  if (room.chat.length > 100) room.chat.splice(0, room.chat.length - 100)
+  await persist(room)
+  return { chat: room.chat.slice(-100) }
+}
+
+/**
+ * Read chat messages after `since` plus who is typing right now.
+ * @param {string} token room invite token
+ * @param {{id: string}} user seated player
+ * @param {string|number} since last message id the client has
+ * @returns {Promise<{messages: object[], typing: string[], last: string}>}
+ */
+export async function getChat(token, user, since) {
+  const room = await getRoom(token)
+  if (!room) throw notFound('Game not found.')
+  if (!seatOf(room, user.id)) throw forbidden('Join the game first.')
+  room.seen.set(user.id, Date.now())
+  const sinceId = String(since || '')
+  const messages = sinceId ? room.chat.filter((m) => m.id > sinceId) : room.chat.slice(-50)
+  const now = Date.now()
+  const typing = [...room.typing.entries()]
+    .filter(([, at]) => now - at < 5000)
+    .map(([uid]) => room.meta.players.find((p) => p.userId === uid)?.playerName)
+    .filter(Boolean)
+    .filter((n) => {
+      const me = room.meta.players.find((p) => p.userId === user.id)
+      return !me || n !== me.playerName
+    })
+  for (const [uid, at] of room.typing) if (now - at > 5000) room.typing.delete(uid)
+  return { messages, typing, last: room.chat.length ? room.chat[room.chat.length - 1].id : sinceId }
+}
+
+/**
+ * Toggle the "X is typing…" indicator (auto-expires after5s).
+ * @param {string} token room invite token
+ * @param {{id: string}} user seated player
+ * @param {boolean} on whether the user is typing
+ */
+export async function setTyping(token, user, on) {
+  const room = await getRoom(token)
+  if (!room) throw notFound('Game not found.')
+  if (!seatOf(room, user.id)) throw forbidden('Join the game first.')
+  if (on) room.typing.set(user.id, Date.now())
+  else room.typing.delete(user.id)
 }
 
 // ------------------------------------------------------------

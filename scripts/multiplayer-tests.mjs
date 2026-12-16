@@ -23,13 +23,14 @@ const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hegemon-mp-'))
 let pass = 0
 let fail = 0
 const failures = []
-function ok(cond, label) {
+function ok(cond, label, extra = '') {
   if (cond) {
     pass += 1
     console.log(`  ✓ ${label}`)
   } else {
     fail += 1
     failures.push(label)
+    if (extra) console.log(`      → ${extra}`)
     console.log(`  ✗ ${label}`)
   }
 }
@@ -158,6 +159,54 @@ try {
 
   r = await api('GET', `/api/games/${privToken}`)
   ok(r.status === 200 && r.json.isPublic === false, 'private game is reachable through its link')
+
+  // ---------- game modes (B8): battle creation + validation ----------
+  console.log('\n== Game modes over HTTP ==')
+  const namesRes = await api('GET', '/api/countries')
+  const allNames = (namesRes.json.countries || []).map((c) => c.name)
+  const split = { A: allNames.filter((_, i) => i % 2 === 0), B: allNames.filter((_, i) => i % 2 === 1) }
+  ok(allNames.length >= 170, `dataset exposes every playable (${allNames.length})`)
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'BadSplit', public: false, difficulty: 'normal', country: 'France', mode: 'battle', sides: { A: split.A.slice(1), B: split.B } },
+    profile: 'A',
+  })
+  ok(r.status === 400, 'battle with a missing country rejected', `got ${r.status}: ${JSON.stringify(r.json).slice(0,120)}`)
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'EmptySide', public: false, difficulty: 'normal', country: 'France', mode: 'battle', sides: { A: [], B: split.B } },
+    profile: 'A',
+  })
+  ok(r.status === 400, 'battle with an empty side rejected', `got ${r.status}: ${JSON.stringify(r.json).slice(0,120)}`)
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'ShareBad', public: false, difficulty: 'normal', country: 'France', victoryShare: 5 },
+    profile: 'A',
+  })
+  ok(r.status === 400, 'conquest share outside 10–90% rejected', `got ${r.status}: ${JSON.stringify(r.json).slice(0,120)}`)
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'Battle Test War', public: false, difficulty: 'normal', country: 'France', mode: 'battle', sides: split },
+    profile: 'A',
+  })
+  ok(r.status === 201 && r.json.state.mode === 'battle', 'valid battle game created', `got ${r.status} mode=${r.json.state?.mode}: ${JSON.stringify(r.json).slice(0,140)}`)
+  const btToken = r.json.token
+  ok(r.json.state.players[r.json.playerId].side === 'A', 'host assigned to side A from their country')
+  ok(r.json.state.victoryShare === 0.5, 'battle defaults stored')
+
+  r = await api('POST', `/api/games/${btToken}/join`, { body: { country: split.B[0] }, profile: 'B' })
+  const bSide = r.json.state.players[r.json.playerId]?.side
+  ok(r.status === 200 && bSide === 'B', 'joiner on a side-B country becomes side B', `side=${bSide}`)
+
+  r = await api('GET', `/api/games/${btToken}`, { profile: 'A' })
+  ok(r.json.mode === 'battle' && Array.isArray(r.json.sides?.A) && Array.isArray(r.json.sides?.B), 'join screen carries mode + rosters')
+  ok(r.json.players.some((p) => p.side === 'A') && r.json.players.some((p) => p.side === 'B'), 'seat list carries per-player sides')
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'Share OK', public: false, difficulty: 'normal', country: 'Japan', victoryShare: 0.3 },
+    profile: 'A',
+  })
+  ok(r.status === 201 && r.json.state.victoryShare === 0.3, 'conquest share0.3 stored')
 
   // ---------- join & country pick ----------
   console.log('\n— join & country pick —')
@@ -291,6 +340,35 @@ try {
   ok(r.json.state.clock.day > dayBefore, `the world ticks on the server while nobody acts (${dayBefore.toFixed(2)} → ${r.json.state.clock.day.toFixed(2)})`)
   const aiOrders = r.json.state.orders.length
   ok(aiOrders > 0, 'AI nations play by themselves (orders appear without human input)')
+
+  // ---------- chat (B9): seated players only ----------
+  console.log('\n== Chat ==')
+  r = await api('POST', `/api/games/${token}/chat`, { body: { text: 'Hello from B' }, profile: 'B' })
+  ok(r.status === 200 && r.json.chat?.length >= 1, 'B posts a chat message')
+
+  r = await api('GET', `/api/games/${token}/chat?since=`, { profile: 'A' })
+  const seenByA = (r.json.messages || []).find((m) => m.text === 'Hello from B')
+  ok(r.status === 200 && seenByA?.name === 'Bob' && seenByA?.text === 'Hello from B', 'A reads the message with the sender name',
+    `status=${r.status} json=${JSON.stringify(r.json).slice(0,180)}`)
+
+  r = await api('GET', `/api/games/${token}/chat?since=`, { profile: 'C' })
+  ok(r.status === 403, 'a non-participant cannot read the chat')
+
+  r = await api('POST', `/api/games/${token}/chat`, { body: { text: '   ' }, profile: 'B' })
+  ok(r.status === 400, 'empty message rejected')
+
+  r = await api('POST', `/api/games/${token}/chat`, { body: { text: 'x'.repeat(300) }, profile: 'B' })
+  ok(r.status === 400, 'message over200 chars rejected')
+
+  r = await api('POST', `/api/games/${token}/chat`, { body: { text: 'no csrf' }, profile: 'B', csrf: false })
+  ok(r.status === 403, 'chat without CSRF header rejected')
+
+  r = await api('POST', `/api/games/${token}/chat/typing`, { body: { on: true }, profile: 'B' })
+  ok(r.status === 200, 'typing indicator accepted')
+  r = await api('GET', `/api/games/${token}/chat?since=`, { profile: 'A' })
+  ok((r.json.typing || []).includes('Bob'), 'A sees Bob typing', `status=${r.status} json=${JSON.stringify(r.json).slice(0,160)}`)
+  r = await api('POST', `/api/games/${token}/chat/typing`, { body: { on: false }, profile: 'B' })
+  ok(r.status === 200, 'typing indicator cleared')
 
   // ---------- rate limit (last: it blocks the profile for a minute) ----------
   console.log('\n— rate limit —')

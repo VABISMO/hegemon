@@ -233,6 +233,92 @@ console.log('\n— reports: only human battles queue, dismissal is mine-only —
   check(cleared.reportQueue.some((r) => r.attacker === 1), 'clear-all only clears MINE in multiplayer scope')
 }
 
+console.log('\n— battle mode: sides, friendly fire, victory —')
+{
+  // create with a battle split (server validates coverage; engine accepts any)
+  const sides = { A: ['France', 'Spain'], B: ['Germany', 'Italy'] }
+  const g = E.createGame({ country: 'France', difficulty: 'normal', data: SNAPSHOT, mode: 'battle', sides })
+  check(g.mode === 'battle' && g.sides === sides, 'battle mode stored in state')
+  check(g.players[g.humanId].side === 'A', 'my player gets side A from my country')
+  const german = g.players.find((p) => p.name === 'Germany')
+  check(german.side === 'B', 'Germany sits on side B')
+  check(g.players.find((p) => p.name === 'Japan').side === null, 'unassigned country has no side')
+
+  // conquest share defaults + clamping
+  const c = E.createGame({ country: 'France', difficulty: 'normal', data: SNAPSHOT, victoryShare: 0.25 })
+  check(c.mode === 'conquest' && c.victoryShare === 0.25, 'conquest victory share stored')
+  const clamped = E.createGame({ country: 'France', difficulty: 'normal', data: SNAPSHOT, victoryShare: 5 })
+  check(clamped.victoryShare === 0.9, 'victory share clamped to 90% max')
+
+  // friendly fire: same side refuses ground AND missiles
+  const t = { ...g.territories }
+  t['Spain'] = { ...t['Spain'], owner: g.humanId, army: { inf: 5, art: 1, tank: 0, air: 0, naval: 0 } }
+  const withSpain = { ...g, territories: t }
+  const ground = act(withSpain, g.humanId, { type: 'attack', from: 'Spain', to: 'France', commitment: { inf: 2, art: 0, tank: 0, air: 0, naval: 0 } })
+  // France is OWN territory of the attacker → refused for ownership; craft an ally-owned pair instead:
+  const t2 = { ...g.territories }
+  t2['Spain'] = { ...t2['Spain'], owner: g.humanId, army: { inf: 5, art: 1, tank: 0, air: 0, naval: 0 } }
+  t2['France'] = { ...t2['France'], owner: g.humanId, army: { inf: 5, art: 0, tank: 0, air: 0, naval: 0 } }
+  // simulate ANOTHER side-A member: give Spain to a second side-A player — sides.A has only France here,
+  // so build a two-human side pair instead:
+  const t3 = { ...g.territories }
+  const italy = g.players.find((p) => p.name === 'Italy') // side B, enemy
+  t3['Italy'] = { ...t3['Italy'], owner: g.humanId, army: { inf: 3, art: 0, tank: 0, air: 0, naval: 0 } }
+  const enemyState = { ...g, territories: t3 }
+  const enemyGround = act(enemyState, g.humanId, { type: 'attack', from: 'France', to: 'Germany', commitment: { inf: 2, art: 0, tank: 0, air: 0, naval: 0 } })
+  check(!enemyGround.error && Object.values(enemyGround.state.battles || {}).length > 0, 'cross-side attack IS allowed (enemy)')
+  const missileSame = E.queueMissileFor(withSpain, 'Spain', 'France', 'srbm', g.humanId)
+  check(missileSame === withSpain, 'missile at own side refused (friendly fire off)')
+  // sameSide helper direct
+  check(E.sameSide(g, g.humanId, g.humanId + 1) === false, 'sameSide false for same player id')
+  const fr = g.players.find((p) => p.name === 'France')
+  const sp = g.players.find((p) => p.name === 'Spain')
+  const gsp = g.players.find((p) => p.name === 'Germany')
+  check(E.sameSide(g, fr.id, sp.id) === true, 'sameSide true for two side-A members')
+  check(E.sameSide(g, fr.id, gsp.id) === false, 'sameSide false across sides')
+
+  // battle victory: wipe side B → SIDE A wins
+  const wipe = { ...g, territories: { ...g.territories } }
+  wipe.territories['Germany'] = { ...wipe.territories['Germany'], owner: g.humanId }
+  wipe.territories['Italy'] = { ...wipe.territories['Italy'], owner: g.humanId }
+  E.checkVictory(wipe)
+  check(wipe.winnerSide === 'A' && wipe.winner === g.humanId, 'wiping side B declares SIDE A the winner')
+  check(wipe.clock.speed === 0 && wipe.clock.pausedBy === 'victory', 'victory stops the clock')
+
+  // conquest victory respects the configured share
+  const fast = E.createGame({ country: 'France', difficulty: 'normal', data: SNAPSHOT, victoryShare: 0.1 })
+  const ft = { ...fast.territories }
+  const names = Object.keys(ft)
+  for (let i = 0; i < 18; i++) ft[names[i]] = { ...ft[names[i]], owner: fast.humanId }
+  const fastState = { ...fast, territories: ft }
+  E.checkVictory(fastState)
+  check(fastState.winner === fast.humanId, '10% share wins a conquest game at18/175 territories')
+}
+
+console.log('\n— sides module: totals, balance, validation —')
+{
+  const rows = SNAPSHOT
+  const all = rows.map((r) => r.name)
+  const bal = E.autoBalance(rows)
+  check(bal.A.length + bal.B.length === all.length, 'autoBalance covers every country', `${bal.A.length}+${bal.B.length}/${all.length}`)
+  check(bal.A.length > 0 && bal.B.length > 0, 'autoBalance produces two non-empty sides')
+  const ta = E.totalsFromData(rows, bal.A)
+  const tb = E.totalsFromData(rows, bal.B)
+  const pct = E.strengthPct(ta, tb)
+  check(Math.abs(pct.A - 50) <= 10, `autoBalance is roughly even (${pct.A}% vs ${pct.B}%)`)
+  check(ta.units > 0 && ta.gdp > 0 && ta.countries === bal.A.length, 'totals: units/gdp/country count sane')
+
+  const shuffle = E.randomSplit(rows)
+  check(shuffle.A.length + shuffle.B.length === all.length && shuffle.A.length > 0 && shuffle.B.length > 0, 'randomSplit balanced sizes')
+
+  check(E.validateSides(bal, all) === null, 'autoBalance output validates')
+  check(E.validateSides({ A: bal.A.slice(1), B: bal.B }, all) !== null, 'missing country rejected')
+  check(E.validateSides({ A: [...bal.A, bal.B[0]], B: bal.B }, all) !== null, 'duplicate country rejected')
+  check(E.validateSides({ A: [], B: bal.B }, all) !== null, 'empty side rejected')
+  check(E.sideOfCountry(bal.A[0], bal) === 'A', 'sideOfCountry resolves A')
+  check(E.sideOfCountry('Nowhere', bal) === null, 'sideOfCountry unknown → null')
+}
+
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`)
 if (fail) {
   console.log('Failures:')

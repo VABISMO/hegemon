@@ -16,6 +16,7 @@ import { authMe, authLogout } from './auth/api.js'
 import { AttackDialog, MoveDialog } from './components/dialogs.jsx'
 import { ReportModal, VictoryModal, SettingsModal, SourcesModal } from './components/modals.jsx'
 import JoinScreen from './components/JoinScreen.jsx'
+import ChatDock from './components/ChatDock.jsx'
 import { mpGameMeta, mpGameState, mpAct } from './mp/api.js'
 import { setViewer } from './ui/colors.js'
 
@@ -143,8 +144,8 @@ export default function App() {
   }, [])
 
   const startGame = useCallback(
-    ({ country, difficulty }) => {
-      setGame(createGame({ country, difficulty, data: data?.countries || [] }))
+    ({ country, difficulty, mode, sides, victoryShare }) => {
+      setGame(createGame({ country, difficulty, data: data?.countries || [], mode, sides, victoryShare }))
       let seen = null
       try {
         seen = localStorage.getItem('rr-tour-done')
@@ -590,6 +591,8 @@ export default function App() {
           {view.log[0] ? `[Day ${Math.floor(view.log[0].day) + 1}] ${view.log[0].text}` : '—'}
         </span>
       </div>
+
+      {mp && <ChatDock mp={mp} />}
 
       {(view.reportQueue?.length || 0) > 0 && (
         <ReportModal game={view} dispatch={dispatch} human={human} />

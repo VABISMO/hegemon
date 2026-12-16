@@ -3,6 +3,7 @@ import { Logo } from '../ui/Logo.jsx'
 import { Icon } from '../ui/Icons.jsx'
 import { playerColor } from '../ui/colors.js'
 import { VICTORY_SHARE } from '../game/config.js'
+import { totalsFromState, strengthPct } from '../game/sides.js'
 import { territoryCounts } from '../game/engine.js'
 import { inviteUrl } from '../mp/api.js'
 
@@ -15,8 +16,12 @@ export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLog
   const myCount = human ? counts[human.id] : 0
   const share = myCount / total
   const pct = Math.round(share * 100)
-  const need = Math.round(VICTORY_SHARE * 100)
-  const barPct = Math.min(100, (share / VICTORY_SHARE) * 100)
+  // conquest: configurable victory share (B8a); battle: side strength
+  const battle = game.mode === 'battle'
+  const vs = game.victoryShare || VICTORY_SHARE
+  const need = Math.round(vs * 100)
+  const barPct = Math.min(100, (share / vs) * 100)
+  const sidePct = battle ? strengthPct(totalsFromState(game, 'A'), totalsFromState(game, 'B')) : null
 
   const leaders = game.players
     .map((p) => ({ p, n: counts[p.id] }))
@@ -43,19 +48,46 @@ export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLog
         </span>
       )}
 
-      <div className="victory-meter" data-tour="victory">
-        <div className="grow">
-          <div className="victory-meter__label">
-            World control — {pct}% / {need}%
-          </div>
-          <div className="progress" style={{ marginTop: 4 }}>
-            <div
-              className={`progress__bar ${barPct >= 85 ? 'progress__bar--ok' : 'progress__bar--accent'}`}
-              style={{ width: `${barPct}%` }}
-            />
+      {battle ? (
+        <div className="victory-meter" data-tour="victory">
+          <div className="grow">
+            <div className="victory-meter__label">
+              Battle · Side A <b style={{ color: 'var(--info)' }}>{sidePct.A}%</b> vs Side B{' '}
+              <b style={{ color: 'var(--danger)' }}>{sidePct.B}%</b>
+            </div>
+            <div className="progress" style={{ marginTop: 4, display: 'flex' }}>
+              <div
+                style={{
+                  width: `${sidePct.A}%`,
+                  background: 'linear-gradient(90deg,#38bdf8,#2f7fe8)',
+                  borderRadius: '999px 0 0 999px',
+                }}
+              />
+              <div
+                style={{
+                  width: `${sidePct.B}%`,
+                  background: 'linear-gradient(90deg,#ff6369,#e5484d)',
+                  borderRadius: '0 999px 999px 0',
+                }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="victory-meter" data-tour="victory">
+          <div className="grow">
+            <div className="victory-meter__label">
+              World control — {pct}% / {need}%
+            </div>
+            <div className="progress" style={{ marginTop: 4 }}>
+              <div
+                className={`progress__bar ${barPct >= 85 ? 'progress__bar--ok' : 'progress__bar--accent'}`}
+                style={{ width: `${barPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="topbar__spacer" />
 

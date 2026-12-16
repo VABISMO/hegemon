@@ -12,7 +12,7 @@
 // ============================================================
 import {
   VICTORY_SHARE, REGION_BONUS, AUTO_PAUSE_DEFAULT, UPGRADES, MARKET_PRICES,
-  TRAINING_DAYS, UPGRADE_DAYS, BATTLE_ROUND_DAYS, TRAINING_SLOTS, START_DATE, MONTHS,
+  TRAINING_DAYS, UPGRADE_DAYS, BATTLE_ROUND_DAYS, TRAINING_SLOTS,
   MAX_DAYS, UPKEEP_PER_UNIT,
 } from './config.js'
 import { UNITS, UNIT_KEYS, emptyArmy, armyCount, armyValue, subArmy } from './units.js'
@@ -24,9 +24,20 @@ import { marchCost, battleRoundCost, shortOf, payCapped, addInto } from './logis
 import { isNuclear } from './nuclear.js'
 import { isSanctioned, SANCTION_MARKET } from './sanctions.js'
 import {
-  MISSILE_TIERS, MISSILE_TIERS_LIST, MISSILE_BUILD_COST, MISSILE_BUILD_DAYS,
-  BMD_MAX, BMD_BUILD_DAYS, bmdBuildCost,
-  distanceKm, inRange, interceptChance, strikePower,
+  clone, pushLog, pushReport, armyStr, formatDate, dayOf, travelDays,
+  humanId, canAfford, missingResources, pay, pauseFor,
+} from './state.js'
+import { resolveMissileImpact } from './arsenal.js'
+import { sameSide } from './state.js'
+
+export { sameSide } from './state.js'
+
+// public API re-exports: consumers keep importing from the engine
+export { armyStr, formatDate, dayOf, travelDays } from './state.js'
+export { queueMissile, queueMissileBuild, queueBmdBuild, queueMissileFor, queueMissileBuildFor, queueBmdBuildFor } from './arsenal.js'
+import {
+  MISSILE_TIERS, MISSILE_TIERS_LIST, BMD_MAX,
+
 } from './missiles.js'
 import { hasBase, baseRent } from './bases.js'
 import { PLAYABLE_NAMES, ADJACENCY, centroidFor, isLandlocked } from './geo.js'
@@ -48,94 +59,6 @@ const EMPTY_DATA = {
 // Helpers
 // ------------------------------------------------------------
 
-function clone(s) {
-  return {
-    ...s,
-    players: s.players.map((p) => ({ ...p, res: { ...p.res } })),
-    territories: Object.fromEntries(
-      Object.entries(s.territories).map(([k, t]) => [k, { ...t, army: { ...t.army } }])
-    ),
-    orders: s.orders.map((o) => ({ ...o, army: o.army ? { ...o.army } : undefined })),
-    reportQueue: (s.reportQueue || []).map((r) => ({ ...r })),
-    battles: Object.fromEntries(Object.entries(s.battles).map(([k, b]) => [k, { ...b, a: { ...b.a }, rounds: [...b.rounds] }])),
-    log: [...s.log],
-    history: [...(s.history || [])],
-    aiNext: { ...s.aiNext },
-    income: Object.fromEntries(Object.entries(s.income).map(([k, v]) => [k, { ...v }])),
-    autoPause: { ...s.autoPause },
-    clock: { ...s.clock, holds: [...(s.clock.holds || [])] }, // holds is mutable — never share the array
-  }
-}
-
-function pushLog(s, kind, text, playerId = null) {
-  s.log.unshift({ id: s.logSeq++, day: s.clock.day, player: playerId, text, kind })
-  if (s.log.length > 300) s.log.length = 300
-}
-
-/**
- * Queue a battle report. Reports of the human's own battles pause the
- * clock (auto-pause setting) so they can be read; the queue means
- * simultaneous battles never overwrite each other.
- */
-function pushReport(s, rep) {
-  // a report is "human" when any human power took part (multiplayer: not
-  // just the first human) and pauses attributed to that player.
-  // AI-vs-AI battles never reach the modal — the battle history already
-  // records them and nobody is meant to read them.
-  const involved = [rep.attacker, rep.defender].find((id) => s.players[id] && !s.players[id].isAI)
-  rep.human = involved !== undefined
-  if (!rep.human) return
-  s.reportQueue.push(rep)
-  if (s.reportQueue.length > 20) s.reportQueue.shift()
-  if (s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
-    pauseFor(s, 'report', involved)
-  }
-}
-
-/**
- * Human-readable army summary for logs and reports.
- * @param {Record<string, number>} army unit counts
- * @returns {string} `8 inf · 1 art` (or `—` when empty)
- */
-export function armyStr(army) {
-  const short = { inf: 'inf', art: 'art', tank: 'arm', air: 'air', naval: 'nav' }
-  const parts = UNIT_KEYS.filter((k) => army[k] > 0).map((k) => `${army[k]} ${short[k]}`)
-  return parts.join(' · ') || '—'
-}
-
-/**
- * Format a fractional game-day as a calendar date (30-day months,
- * campaign starts 1 Jan 2027).
- * @param {number} day game-day (fractional days are floored)
- * @returns {string} e.g. `14 March 2027`
- */
-export function formatDate(day) {
-  const total = Math.floor(day)
-  const year = START_DATE.year + Math.floor((START_DATE.month * 30 + total) / 360)
-  const monthIdx = Math.floor(((START_DATE.month * 30 + total) % 360) / 30)
-  const dom = ((START_DATE.month * 30 + total) % 30) + 1
-  return `${dom} ${MONTHS[monthIdx]} ${year}`
-}
-
-/**
- *1-based day number of a (possibly fractional) game-day.
- * @param {number} day game-day counter
- * @returns {integer} display day (day0 →1)
- */
-export function dayOf(day) {
-  return Math.floor(day) + 1
-}
-
-/** Travel time in game-days between two territories.
- *  ≈ 3× real strategic ground rates (a mechanized army covers
- *  ~40–60 km/day on the march; the map runs ~40 km per pixel). */
-export function travelDays(from, to) {
-  const a = centroidFor(from)
-  const b = centroidFor(to)
-  const d = Math.hypot(a[0] - b[0], a[1] - b[1])
-  return Math.max(1, Math.round((d / 30) * 3))
-}
-
 // ------------------------------------------------------------
 // Setup
 // ------------------------------------------------------------
@@ -147,13 +70,15 @@ export function travelDays(from, to) {
  *  • starting garrisons are derived from real armed-forces data
  *    (personnel → infantry/artillery, tank & aircraft inventories)
  */
-export function createGame({ country, difficulty = 'normal', data }) {
+export function createGame({ country, difficulty = 'normal', data, mode = 'conquest', sides = null, victoryShare = VICTORY_SHARE }) {
   const dataByName = Object.fromEntries(data.map((d) => [d.name, d]))
   const names = PLAYABLE_NAMES
 
   const humanIdx = Math.max(0, names.indexOf(country))
   const humanName = names[humanIdx]
 
+  const sideOf = (n) =>
+    mode === 'battle' && sides ? (sides.A?.includes(n) ? 'A' : sides.B?.includes(n) ? 'B' : null) : null
   const players = names.map((n, i) => ({
     id: i,
     name: n,
@@ -163,6 +88,7 @@ export function createGame({ country, difficulty = 'normal', data }) {
     res: { ...START_STOCK },
     eliminated: false,
     home: n,
+    side: sideOf(n),
   }))
 
   const territories = {}
@@ -190,6 +116,9 @@ export function createGame({ country, difficulty = 'normal', data }) {
     players,
     territories,
     clock: { day: 0, speed: 1, pausedBy: null, holds: [] },
+    mode, // 'conquest' (control X%) | 'battle' (two sides, wipe the other out)
+    sides, // battle mode: { A: [country names], B: [country names] } — null in conquest
+    victoryShare: Math.min(0.9, Math.max(0.1, Number(victoryShare) || VICTORY_SHARE)),
     autoPause: { ...AUTO_PAUSE_DEFAULT },
     orders: [],
     battles: {},
@@ -240,10 +169,14 @@ export function addHuman(s, country) {
   if (!p || !p.isAI || s.winner !== null) return s
   const n = clone(s)
   n.players[p.id].isAI = false
+  if (n.mode === 'battle' && n.sides) {
+    n.players[p.id].side = n.sides.A?.includes(country) ? 'A' : n.sides.B?.includes(country) ? 'B' : null
+  }
   delete n.aiNext[p.id]
   pushLog(n, 'system', `⚑ ${country} is now commanded by a human player.`, p.id)
   return n
 }
+
 
 /** Player ids of every human-controlled power (multiplayer aware). */
 export function humanIdsOf(s) {
@@ -280,6 +213,20 @@ export function migrateSave(saved, freshData) {
   }
   // shared pause holds (multiplayer feature added after old saves)
   if (saved.clock && !Array.isArray(saved.clock.holds)) saved.clock.holds = []
+  // game modes (B8): old saves are conquest with the default share
+  if (!saved.mode) saved.mode = 'conquest'
+  if (!saved.victoryShare) saved.victoryShare = VICTORY_SHARE
+  if (saved.mode === 'battle' && !saved.sides) {
+    saved.mode = 'conquest'
+    saved.sides = null
+  }
+  if (Array.isArray(saved.players)) {
+    for (const pl of saved.players) {
+      if (pl.side === undefined) {
+        pl.side = saved.sides ? (saved.sides.A?.includes(pl.home) ? 'A' : saved.sides.B?.includes(pl.home) ? 'B' : null) : null
+      }
+    }
+  }
   // battle history + per-side supply spend (features added after old saves)
   if (!Array.isArray(saved.history)) saved.history = []
   for (const b of Object.values(saved.battles || {})) {
@@ -374,26 +321,6 @@ export function playerIncome(s, playerId) {
  * @param {Record<string, number>} cost required amounts
  * @returns {boolean} true when every resource suffices
  */
-export function canAfford(res, cost) {
-  return Object.entries(cost).every(([k, v]) => (res[k] || 0) >= v)
-}
-
-/**
- * Which resources a stock is short on (for disabled-button hints).
- * @param {Record<string, number>} res resource stock
- * @param {Record<string, number>} cost required amounts
- * @returns {string[]} resource keys that are insufficient (may be empty)
- */
-export function missingResources(res, cost) {
-  return Object.entries(cost)
-    .filter(([k, v]) => (res[k] || 0) < v)
-    .map(([k]) => k)
-}
-
-function pay(res, cost) {
-  for (const [k, v] of Object.entries(cost)) res[k] -= v
-}
-
 // ------------------------------------------------------------
 // Orders: everything costs time
 // ------------------------------------------------------------
@@ -417,10 +344,6 @@ function nearestOwned(s, fromName, playerId) {
   return null
 }
 
-function humanId(s) {
-  const h = s.players.find((p) => !p.isAI)
-  return h ? h.id : -1
-}
 
 /**
  * Queue a unit for the single human (solo convenience wrapper around
@@ -635,6 +558,7 @@ export function startAttackFor(s, from, to, commitment, playerId) {
   const a = s.territories[from]
   const d = s.territories[to]
   if (!a || !d || a.owner !== playerId || d.owner === null || d.owner === playerId) return s
+  if (sameSide(s, playerId, d.owner)) return s // battle mode: no friendly fire
   if (!(ADJACENCY[from] || []).includes(to)) return s
   if (Object.values(s.battles).some((bt) => bt.state === 'active' && (bt.from === from || bt.to === to))) return s
 
@@ -903,14 +827,6 @@ export function tick(s, dtDays) {
  * @param {string} by pause reason (banner key)
  * @param {number|null} playerId player the pause belongs to
  */
-function pauseFor(n, by, playerId = null) {
-  n.clock.speed = 0
-  n.clock.pausedBy = by
-  if (!Array.isArray(n.clock.holds)) n.clock.holds = []
-  if (!n.clock.holds.some((h) => h.by === playerId && h.reason === by)) {
-    n.clock.holds.push({ by: playerId, reason: by })
-  }
-}
 
 function resolveArrival(n, o) {
   const dest = n.territories[o.to]
@@ -1224,221 +1140,6 @@ export function tradeFor(s, resKey, dir, amount, playerId) {
   return n
 }
 
-// ------------------------------------------------------------
-// Missiles & missile defence (B6)
-// ------------------------------------------------------------
-
-/**
- * Launch a missile strike as the single human (solo wrapper around
- * {@link queueMissileFor}).
- * @param {object} s game state
- * @param {string} from launch territory (needs arsenal + range)
- * @param {string} to target territory
- * @param {string} tier missile tier key
- * @returns {object} new game state (unchanged if refused)
- */
-export function queueMissile(s, from, to, tier) {
-  return queueMissileFor(s, from, to, tier, humanId(s))
-}
-
-/**
- * Launch a missile of `tier` from an owned territory at an enemy
- * territory within the tier's real range. Consumes one missile
- * from the launcher's finite arsenal and queues an order that
- * resolves on arrival (BMD interception roll + strike).
- * Treaty/solidarity allies and nuclear heartlands are refused.
- * @param {object} s game state
- * @param {string} from launcher territory (must be owned by playerId)
- * @param {string} to target territory (enemy, in range)
- * @param {'srbm'|'mrbm'|'icbm'|'cruise'} tier missile tier
- * @param {number} playerId launching player
- * @returns {object} new game state (unchanged if not allowed)
- */
-export function queueMissileFor(s, from, to, tier, playerId) {
-  const src = s.territories[from]
-  const dst = s.territories[to]
-  const conf = MISSILE_TIERS[tier]
-  if (!src || !dst || !conf || s.winner !== null) return s
-  if (dst.owner === null || dst.owner === playerId) return s
-  // diplomacy: treaties are breakable — a missile strike on an ally is
-  // allowed exactly like a ground assault (the UI shows the pariah
-  // warning); nuclear heartlands still invite a response
-  const home = s.players[playerId]?.home
-  const targetHome = s.players[dst.owner]?.home
-  if (isNuclear(to) && targetHome === to) return s
-  // launch site: your own territory, or one of your foreign bases
-  // (forward launches draw on the national stockpile at home)
-  const fromOwn = src.owner === playerId
-  const fromBase = !fromOwn && !!home && hasBase(home, from)
-  if (!fromOwn && !fromBase) return s
-  const stock = fromOwn ? src.arsenal : s.territories[home]?.arsenal
-  if (!stock || (stock[tier] || 0) <= 0) return s
-  if (!inRange(tier, from, to)) return s
-
-  const flight = Math.max(1, Math.round(distanceKm(from, to) / 4000))
-  const n = clone(s)
-  ;(fromOwn ? n.territories[from].arsenal : n.territories[home].arsenal)[tier] -= 1
-  n.orders.push({
-    id: n.seq++,
-    kind: 'missile',
-    owner: playerId,
-    from,
-    to,
-    tier,
-    totalDays: flight,
-    daysLeft: flight,
-  })
-  const site = fromOwn ? from : `${from} (forward base)`
-  pushLog(n, 'battle', `🚀 ${n.players[playerId].name} launches a ${conf.name} at ${to} from ${site} (${Math.round(distanceKm(from, to))} km)`, playerId)
-  return n
-}
-
-// ------------------------------------------------------------
-// Production — build missiles & air defence like any unit
-// ------------------------------------------------------------
-
-/**
- * Start missile production as the single human (solo wrapper around
- * {@link queueMissileBuildFor}).
- * @param {object} s game state
- * @param {string} name factory territory
- * @param {string} tier missile tier key
- * @returns {object} new game state (unchanged if not allowed)
- */
-export function queueMissileBuild(s, name, tier) {
-  return queueMissileBuildFor(s, name, tier, humanId(s))
-}
-
-/**
- * Queue production of one missile of `tier` in an owned territory
- * (paid upfront, added to the arsenal on completion).
- * @param {object} s game state
- * @param {string} name territory (must be owned by playerId)
- * @param {'srbm'|'mrbm'|'icbm'|'cruise'} tier missile tier
- * @param {number} playerId producer
- * @returns {object} new game state (unchanged if not allowed)
- */
-export function queueMissileBuildFor(s, name, tier, playerId) {
-  const t = s.territories[name]
-  const cost = MISSILE_BUILD_COST[tier]
-  const days = MISSILE_BUILD_DAYS[tier]
-  if (!t || !cost || s.winner !== null) return s
-  if (t.owner !== playerId) return s
-  const owner = s.players[playerId]
-  if (owner.eliminated || !canAfford(owner.res, cost)) return s
-  const n = clone(s)
-  pay(n.players[playerId].res, cost)
-  n.orders.push({
-    id: n.seq++,
-    kind: 'missileBuild',
-    owner: playerId,
-    territory: name,
-    tier,
-    totalDays: days,
-    daysLeft: days,
-  })
-  return n
-}
-
-/**
- * Start a BMD upgrade as the single human (solo wrapper around
- * {@link queueBmdBuildFor}).
- * @param {object} s game state
- * @param {string} name territory receiving the missile shield
- * @returns {object} new game state (unchanged if not allowed)
- */
-export function queueBmdBuild(s, name) {
-  return queueBmdBuildFor(s, name, humanId(s))
-}
-
-/**
- * Queue one level of missile defence (BMD) in an owned territory.
- * Cost escalates with the current level; capped at BMD_MAX.
- * @param {object} s game state
- * @param {string} name territory (must be owned by playerId)
- * @param {number} playerId builder
- * @returns {object} new game state (unchanged if not allowed)
- */
-export function queueBmdBuildFor(s, name, playerId) {
-  const t = s.territories[name]
-  if (!t || s.winner !== null) return s
-  if (t.owner !== playerId) return s
-  const level = t.bmd || 0
-  if (level >= BMD_MAX) return s
-  const cost = bmdBuildCost(level)
-  const owner = s.players[playerId]
-  if (owner.eliminated || !canAfford(owner.res, cost)) return s
-  const n = clone(s)
-  pay(n.players[playerId].res, cost)
-  n.orders.push({
-    id: n.seq++,
-    kind: 'bmdBuild',
-    owner: playerId,
-    territory: name,
-    totalDays: BMD_BUILD_DAYS,
-    daysLeft: BMD_BUILD_DAYS,
-  })
-  return n
-}
-
-/** Destroy `frac` of a garrison, strongest units first. */
-function strikeAttrition(army, frac) {
-  const total = armyCount(army)
-  let kill = Math.round(total * frac)
-  const out = { ...army }
-  const order = [...UNIT_KEYS].sort((a, b) => UNITS[b].atk + UNITS[b].hp - (UNITS[a].atk + UNITS[a].hp))
-  for (const k of order) {
-    if (kill <= 0) break
-    const take = Math.min(out[k], kill)
-    out[k] -= take
-    kill -= take
-  }
-  return out
-}
-
-/** Resolve a missile order on arrival: BMD roll → attrition + infrastructure damage. */
-function resolveMissileImpact(n, o) {
-  const dst = n.territories[o.to]
-  if (!dst || dst.owner === null || dst.owner === o.owner) return
-  const conf = MISSILE_TIERS[o.tier]
-
-  // ☢ nuclear deterrence: striking a nuclear power's heartland
-  // ends in a response that annihilates the strike
-  const targetHome = n.players[dst.owner]?.home
-  if (isNuclear(o.to) && targetHome === o.to) {
-    pushLog(n, 'battle', `☢ ${n.players[dst.owner].name} launches a NUCLEAR RESPONSE — the strike on ${o.to} is annihilated`, dst.owner)
-    return
-  }
-
-  const bmd = dst.bmd || 0
-  const chance = interceptChance(bmd, o.tier)
-  if (Math.random() < chance) {
-    pushLog(n, 'battle', `🛡 ${o.to} BMD intercepts the ${conf.name} (${Math.round(chance * 100)}% odds)`, dst.owner)
-    return
-  }
-
-  // the strike lands: garrison attrition + infrastructure damage.
-  // The defender's battle rounds read territories[to].army directly,
-  // so a strike on a besieged territory kills units MID-BATTLE.
-  dst.army = strikeAttrition(dst.army, strikePower(o.tier))
-  const hits = ['fort', 'dev', 'power', 'refinery', 'hydro'].filter((k) => dst[k])
-  let infraNote = ''
-  if (hits.length && Math.random() < 0.4) {
-    const k = hits[Math.floor(Math.random() * hits.length)]
-    dst[k] = 0
-    infraNote = ` — ${UPGRADES[k].name} destroyed`
-  }
-  const besieged = Object.values(n.battles).some(
-    (b) => b.state === 'active' && b.to === o.to
-  )
-  pushLog(
-    n, 'battle',
-    `💥 ${conf.name} strikes ${o.to}: ${armyStr(dst.army)} defenders remain${infraNote}` +
-      (besieged ? ' — hits the garrison MID-BATTLE' : ''),
-    o.owner
-  )
-}
-
 /**
  * Set the UI-selected territory (pure — safe to share with MP where
  * each client keeps its own selection locally).
@@ -1605,6 +1306,33 @@ export function territoryCounts(s) {
 export function checkVictory(s) {
   const counts = territoryCounts(s)
   const alive = s.players.filter((p) => counts[p.id] > 0)
+
+  // battle mode: only the side wipe matters — no percentage, no review
+  if (s.mode === 'battle') {
+    const sideOf = (id) => s.players[id]?.side
+    const totals = { A: 0, B: 0 }
+    for (const p of alive) if (sideOf(p.id)) totals[sideOf(p.id)] += counts[p.id]
+    const loser = totals.A === 0 ? 'A' : totals.B === 0 ? 'B' : null
+    if (loser) {
+      const winSide = loser === 'A' ? 'B' : 'A'
+      const rep = alive.find((p) => sideOf(p.id) === winSide)
+      if (rep) {
+        s.winner = rep.id
+        s.winnerSide = winSide
+        pushLog(
+          s,
+          'system',
+          `🏆 SIDE ${winSide} wipes out SIDE ${loser} — ${counts[rep.id]} territories under its flag`,
+          rep.id
+        )
+        s.clock.speed = 0
+        s.clock.pausedBy = 'victory'
+      }
+      return
+    }
+    return // battle rages on: last side standing wins
+  }
+
   if (alive.length === 1) {
     s.winner = alive[0].id
     pushLog(s, 'system', `🏆 ${alive[0].name} rules alone: ${counts[alive[0].id]} territories`, alive[0].id)
@@ -1612,8 +1340,10 @@ export function checkVictory(s) {
     s.clock.pausedBy = 'victory'
     return
   }
+  // configurable victory share (B8a):10–90%, default from config
+  const share = s.victoryShare || VICTORY_SHARE
   for (const p of alive) {
-    if (counts[p.id] / s.totalTerritories >= VICTORY_SHARE) {
+    if (counts[p.id] / s.totalTerritories >= share) {
       s.winner = p.id
       pushLog(s, 'system', `🏆 ${p.name} controls ${Math.round((counts[p.id] / s.totalTerritories) * 100)}% of the world`, p.id)
       s.clock.speed = 0

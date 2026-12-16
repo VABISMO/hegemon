@@ -9,6 +9,7 @@ import { Logo } from '../ui/Logo.jsx'
 import { Icon } from '../ui/Icons.jsx'
 import { playerColor } from '../ui/colors.js'
 import { mpJoinGame } from '../mp/api.js'
+import { totalsFromData, strengthPct } from '../game/sides.js'
 
 export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onLeave }) {
   const countries = data?.countries || []
@@ -70,6 +71,55 @@ export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onL
               <Icon name="flag" size={13} /> {meta.host}
             </span>
           </div>
+
+          {meta.mode === 'battle' && meta.sides && (data?.countries?.length || 0) > 0 && (
+            <div className="join-sides mt8">
+              {(() => {
+                const tA = totalsFromData(data.countries, meta.sides.A)
+                const tB = totalsFromData(data.countries, meta.sides.B)
+                const pct = strengthPct(tA, tB)
+                return ['A', 'B'].map((sd) => {
+                  const t = sd === 'A' ? tA : tB
+                  const color = sd === 'A' ? 'var(--info)' : 'var(--danger)'
+                  const seatedHere = (meta.players || []).filter((p) => p.side === sd)
+                  return (
+                    <div className="side-panel" key={sd} style={{ padding: '9px 11px' }}>
+                      <div className="side-panel__head" style={{ fontSize: 13.5 }}>
+                        <span className="side-panel__badge" style={{ background: color }}>
+                          {sd}
+                        </span>
+                        <b>Side {sd}</b>
+                        <span className="grow" />
+                        <b className="num" style={{ color }}>
+                          {pct[sd]}%
+                        </b>
+                      </div>
+                      <div className="strength-bar">
+                        <div
+                          style={{
+                            width: `${pct[sd]}%`,
+                            background: sd === 'A' ? 'linear-gradient(90deg,#38bdf8,#2f7fe8)' : 'linear-gradient(90deg,#ff6369,#e5484d)',
+                          }}
+                        />
+                      </div>
+                      <div className="small dim">
+                        {t.countries} countries · {t.units.toLocaleString()} units · {t.missiles.toLocaleString()} missiles
+                      </div>
+                      <div className="row row--wrap" style={{ gap: 4 }}>
+                        {seatedHere.length === 0 && <span className="small muted">no commander yet</span>}
+                        {seatedHere.map((p) => (
+                          <span className="chip" key={p.country} style={{ fontSize: 10.5 }}>
+                            <span className="owner-dot" style={{ background: playerColor({ colorIdx: p.colorIdx }) }} />
+                            {p.country}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })
+              })()}
+            </div>
+          )}
 
           {meta.winner ? (
             <p className="small muted mt8">That war is already over — nothing left to join.</p>
