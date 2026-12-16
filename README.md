@@ -20,6 +20,11 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   IISS/SIPRI/World Bank). Three difficulties: **Easy** (passive neighbours), **Normal**
   (balanced opponents that react to you) and **Hard** (aggressive AIs that form coalitions
   against the leader).
+- **Balanced starts (⚖)** — every country is ranked by real strength (military index +
+  GDP) and the four super-powers (USA, China, Russia, India) start with **−15 % starting
+  garrisons**: picking a giant is a handicap, not a free win. The SP, MP and join pickers
+  show a ⚖ BALANCE badge when a super-power is selected; the other 171 nations — and
+  every AI — start at their exact real figures.
 - **Continuous movement** — land borders plus **sea crossings** (Risk-style maritime hops)
   keep islands and opposite coasts connected; every march is a real route that burns
   logistics.
@@ -187,7 +192,7 @@ reachable, otherwise a local JSON file — same interface. Full source tables:
 ## Testing — validated against real history, in CI
 
 ```bash
-npm test              # smoke + battles + wars + colours + missiles + actions
+npm test              # smoke + battles + wars + colours + missiles + actions + balance
 npm run test:e2e      # full browser test, single player (Chromium)
 npm run test:e2e:mp   # multiplayer browser test — two isolated sessions
 ```
@@ -225,11 +230,14 @@ predicted duration lands within ±2.5× of history:
 - `test:actions` — 61 checks sweeping **every** action type through the layer that
   ships to the server: ownership refusals, object commitment, pause holds, report
   scoping, battle-mode sides, totals/auto-balance.
+- `test:balance` — 40 checks for balanced starts: super-power tier ranking (exactly
+  4 of 175), garrison scaling maths, createGame/addHuman hooks, and the contract
+  that an ordinary pick starts byte-identical to the real garrisons.
 - `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` — 41 checks in real Chromium: entry choice, mode picker + victory slider,
+- `test:e2e` — 44 checks in real Chromium: entry choice, ⚖ balance badge, mode picker + victory slider,
   landing, mandatory auth, guided tour, refresh persistence, map, tooltips, recruitment,
   intel, data layers, time controls, attack dialog (missiles + no-scroll). Zero console errors.
-- `test:e2e:mp` — 29 checks across **two isolated browser sessions**: creates a **Battle**
+- `test:e2e:mp` — 31 checks across **two isolated browser sessions**: creates a **Battle**
   game end-to-end (side editor → invite link → join with side cards → HUD meter), shared
   world tick, cross-client order sync, shared pause, chat round-trip (badge → receive →
   reply). Zero console errors. Both e2e suites clean up their test accounts so the

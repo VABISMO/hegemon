@@ -2,6 +2,8 @@ import { Icon } from '../../ui/Icons.jsx'
 import { RESOURCES, RESOURCE_KEYS } from '../../game/formulas.js'
 import { UNIT_LIST } from '../../game/units.js'
 import { TRAINING_DAYS, UPGRADE_DAYS, UPGRADES, MARKET_PRICES, VICTORY_SHARE } from '../../game/config.js'
+import { PLAYABLE_NAMES } from '../../game/geo.js'
+import { SUPERPOWER_TOP } from '../../game/balance.js'
 
 const MODE_RULES = {
   conquest: {
@@ -32,6 +34,25 @@ export default function RulesPanel({ mode = 'conquest' }) {
           <Icon name={MODE_RULES[mode].icon} size={14} /> {MODE_RULES[mode].title}
         </div>
         <div className="card mt8 small dim">{MODE_RULES[mode].text}</div>
+      </section>
+
+      <section>
+        <div className="panel-title">
+          <Icon name="shield" size={14} /> Balanced starts — the ⚖ handicap
+        </div>
+        <div className="card mt8 small dim" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <span>
+            Every country is ranked by <b className="info">real strength</b> (military index + GDP). The{' '}
+            {SUPERPOWER_TOP} super-powers at the top of that ranking (today: United States, China, Russia, India) pay a
+            premium for being picked: <b className="warn">starting garrisons −15 %</b>. Their full economy and
+            production stay intact; only the units you begin with are trimmed.
+          </span>
+          <span>
+            The pickers show a <b>⚖ BALANCE</b> badge when a super-power is selected, so nobody starts a giant by
+            accident. The other {PLAYABLE_NAMES.length - SUPERPOWER_TOP} nations — and every AI — start exactly at their
+            real figures.
+          </span>
+        </div>
       </section>
 
       <section>

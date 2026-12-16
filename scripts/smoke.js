@@ -3,6 +3,7 @@
 import {
   createGame, tick, aiDuePlayers, setSpeed, territoryCounts, checkVictory,
   queueRecruit, queueMove, startAttack, abandonAttack, trade, playerIncome,
+  realGarrison, scaleArmy,
 } from '../src/game/engine.js'
 import { aiCycle } from '../src/game/ai.js'
 import { PLAYABLE_NAMES } from '../src/game/geo.js'
@@ -142,9 +143,16 @@ check(g.players[g.humanId].name === HUMAN_COUNTRY, `human commands ${HUMAN_COUNT
   check(allGarrisoned, 'every nation starts with at least a token garrison')
 
   const testT = g.territories[data[0].name]
+  const raw = realGarrison(data[0])
   check(
-    testT.army.inf === 11 && testT.army.art === 3 && testT.army.tank === 1 && testT.army.air === 2,
-    `garrison derived from real armed-forces figures (${JSON.stringify(testT.army)})`
+    raw.inf === 11 && raw.art === 3 && raw.tank === 1 && raw.air === 2,
+    `garrison derived from real armed-forces figures (${JSON.stringify(raw)})`
+  )
+  // B1: in this synthetic set the mutated human seat ranks as a
+  // super-power (mil index + gdp), so its start is compensated ×0.85
+  check(
+    JSON.stringify(testT.army) === JSON.stringify(scaleArmy(raw, 0.85)),
+    `super-power human seat starts compensated ×0.85 (${JSON.stringify(testT.army)})`
   )
 
   const counts = Object.values(g.territories).map((t) => armyCount(t.army))

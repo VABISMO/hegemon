@@ -10,6 +10,7 @@ import { Icon } from '../ui/Icons.jsx'
 import { playerColor } from '../ui/colors.js'
 import { mpJoinGame } from '../mp/api.js'
 import { totalsFromData, strengthPct } from '../game/sides.js'
+import BalanceBadge from './BalanceBadge.jsx'
 
 export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onLeave }) {
   const countries = data?.countries || []
@@ -142,6 +143,8 @@ export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onL
                     </option>
                   ))}
                 </select>
+                {/* B1: fair-play handicap notice for super-power picks */}
+                <BalanceBadge country={pick} rows={countries} />
                 <span className="form-hint">
                   Occupied nations are disabled — whoever holds a country commands it until the
                   end of the war.

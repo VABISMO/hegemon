@@ -144,6 +144,14 @@ try {
   const seated = await B.evaluate(() => document.body.textContent.match(/(\d+) joined/)?.[1])
   check(seated === '1', 'join screen shows the host as seated', `got ${seated}`)
 
+  // B1: the join picker warns about super-power seats
+  await B.select('#join-country', 'United States of America')
+  await sleep(300)
+  check(await B.$('.balance-badge'), 'join picker shows the ⚖ balance badge for a super-power')
+  await B.select('#join-country', 'Germany')
+  await sleep(300)
+  check(!(await B.$('.balance-badge')), '…and hides it for an ordinary nation')
+
   // sign up B, then pick Germany
   await B.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Sign in to join/.test(b.textContent)).click())
   await sleep(500)

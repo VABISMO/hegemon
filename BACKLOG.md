@@ -1,10 +1,20 @@
 # HEGEMON — Backlog (post-v1)
 
-Features agreed with the user for **version 2**. Do NOT implement until v1 is finished and playable.
+Features agreed with the user for **version 2**. v1 shipped (checklist62/62) → B1–B5 unblocked; B1 is implemented, B2–B5 in progress.
 
-## B1. Choose your country at game start
-- Setup screen lets the player pick their starting country instead of (or in addition to) a random deal.
-- Other players/AI are dealt the rest; balance check so picking a super-power is compensated (e.g., fewer starting armies).
+## B1. Choose your country at game start ✅ IMPLEMENTED (2026-12-16)
+
+- **Done**: the pickers already existed in real-world mode (SP setup, MP create,
+  MP join — every other nation stays its own AI power, so "the rest" needs no
+  dealing). **Balance compensation** is new: `src/game/balance.js` ranks all175
+  countries by real strength (military index + GDP); the **top four (USA, China,
+  Russia, India) start with ×0.85 garrisons (−15 %)** on human seats only —
+  applied in `createGame` (host/SP) and `addHuman` (MP join), never on AI.
+  ⚖ BALANCE badge on all three pickers (the SP dossier previews the scaled
+  garrison), rules-panel section, public start-log line, `handicap` persisted
+  with saves. Contract: an ordinary pick starts byte-identical to before.
+- **Tests**: `scripts/balance-tests.mjs` (40 checks, in `npm test`), smoke
+  compensated-seat assertion, MP-API +5, e2e-SP +3, e2e-mp +2.
 
 ## B2. Factions / sects (real organizations per territory)
 - At start, choose your **sect/faction** — real ones that actually exist in each territory, e.g.:

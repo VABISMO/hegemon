@@ -17,6 +17,46 @@ written. Split into: what still has to be **built**, what still has to be
 - [x] Secrets sweep clean before the PR #6 push (no tokens, passwords, personal
       paths; `.data/`, `server/db/`, logs all gitignored).
 
+## H. Backlog v2 (B1–B5) — active (specs in BACKLOG.md)
+
+### B1. Balanced country starts ✅ DONE (2026-12-16, this batch)
+
+- [x] `src/game/balance.js` (new leaf module): `strengthScore` (military index
+      + GDP), `handicapFor` (top-4 rank → tier S ×0.85 / −15%), `scaleArmy`
+      (per-key rounding, a present unit type never drops below 1) — no engine
+      imports, so no cycles; re-exported through the engine for server/tests
+- [x] `createGame`: a human super-power pick (USA/China/Russia/India) starts
+      with ×0.85 garrisons, `players[humanId].handicap` recorded, public
+      start-log line; AI seats and every non-tiered pick stay byte-identical
+      to the old behaviour (existing suites are the contract — green unchanged)
+- [x] `addHuman` (MP join): same rule for a super-power seat — the country's
+      whole force trims ×0.85, public log line, applied at most once per seat
+- [x] Pickers show the ⚖ BALANCE badge: SP setup dossier (garrison bars show
+      the ACTUAL scaled start + "balanced −15%" caption), MP create form,
+      multiplayer join screen (shared `BalanceBadge.jsx`)
+- [x] Rules panel: "Balanced starts — the ⚖ handicap" section (counts derived
+      from `PLAYABLE_NAMES` / `SUPERPOWER_TOP`, not hardcoded)
+- [x] Save/load: `handicap` rides the state; `migrateSave` only backfills
+      missing fields, so old saves keep starting exactly as they began
+- [x] Tests: `scripts/balance-tests.mjs` → **40/40** (tier ranking = exactly4
+      of175, scaling maths incl. round-half-up, createGame/addHuman hooks,
+      byte-identical ordinary-pick contract, engine-bundle parity), wired into
+      `npm test`; smoke asserts the compensated human seat; MP-API +5
+      (server-side handicap via POST /api/games), e2e-SP +3 (badge on/off in
+      the dossier), e2e-mp +2 (join-screen badge)
+
+### Pending (specs in BACKLOG.md)
+
+- [ ] **B2. Factions / sects** — real organizations per territory (data-backed
+      `factions` collection), chosen at start, bonuses (influence/income/espionage)
+- [ ] **B3. Trade-relations DB** — `trade_flows` from UN Comtrade / SIPRI / IEA
+      with a per-country exports/imports tab
+- [ ] **B4. Alliance system** — proposals gated by trade path or sect path
+      (your sect decides which is open/cheaper), exchange + non-aggression +
+      shared vision, breakable with penalty, AI proposes by the same rules
+- [ ] **B5. Supporting work** — data seeding scripts, diplomacy log + alliance
+      badges on the map, save/load of diplomacy state
+
 ## A. Multiplayer (B7) — ✅ DONE (PR #2 merged)
 
 - [x] Engine multi-human: `addHuman`, `humanIdsOf`, `*For` actions, reports
@@ -40,7 +80,7 @@ written. Split into: what still has to be **built**, what still has to be
       with taken disabled, auth gate, idempotent rejoin
 - [x] **Pause UI**: banner "Paused by X — time resumes when nobody holds it",
       Space = my own hold, speeds release only my holds
-- [x] **MP e2e** `scripts/e2e-mp.mjs` → **21/21** (two browser contexts:
+- [x] **MP e2e** `scripts/e2e-mp.mjs` → **31/31** (two browser contexts:
       create → invite → join → shared tick → cross-client order → shared pause)
 - [x] README multiplayer section
 - [x] Viewer-aware colours (`setViewer`): own seat red, other humans palette
@@ -75,9 +115,9 @@ written. Split into: what still has to be **built**, what still has to be
       projections carry the mode
 - [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
       + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
-      create/join/validation ✓, e2e-SP mode UI (41 checks), e2e-MP creates a
+      create/join/validation ✓, e2e-SP mode UI (44 checks), e2e-MP creates a
       BATTLE game end-to-end (editor seed → invite → join side cards → HUD
-      meter → shared pause): **25/25**
+      meter → shared pause): **31/31**
 - [x] Docs: README "Two game modes" bullet, Rules panel mode section,
       BACKLOG B8/B8a → ✅
 
@@ -108,10 +148,11 @@ Local suite (all must pass, exact expected results):
 - [x] `npm test` → smoke `ALL CHECKS PASSED ✓` · battles `64 passed, 0 failed` ·
       wars `ALL HISTORICAL BATTLES WITHIN BAND ✓` (13 wars) · colours
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
-      `67 passed, 0 failed` · actions `61 passed, 0 failed`
-- [x] `node scripts/multiplayer-tests.mjs` → `71 passed, 0 failed`
-- [x] `node scripts/e2e.mjs` → `41 passed, 0 failed`, **zero console errors**
-- [x] `node scripts/e2e-mp.mjs` → `29 passed, 0 failed`, zero console errors
+      `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
+      `40 passed, 0 failed`
+- [x] `node scripts/multiplayer-tests.mjs` → `76 passed, 0 failed`
+- [x] `node scripts/e2e.mjs` → `44 passed, 0 failed`, **zero console errors**
+- [x] `node scripts/e2e-mp.mjs` → `31 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
       no `debugger`)
@@ -148,8 +189,8 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       timestamps, sender colours), input with1–200 char server-side rules
       and rate limit (30/min), "X typing…" indicator, persisted with the room
       (last100), seated-players-only read/write. Tests: multiplayer-tests
-      **71/71** (HTTP + CSRF +403 + typing), e2e-mp **29/29** (send → badge →
-      receive → reply across two sessions)
+      **76/76** (HTTP + CSRF +403 + typing + B1 handicap), e2e-mp **31/31**
+      (send → badge → receive → reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion
