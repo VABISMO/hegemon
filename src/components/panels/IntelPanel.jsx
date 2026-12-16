@@ -13,6 +13,7 @@ import { MISSILE_TIERS } from '../../game/missiles.js'
 import { basesIn, basesOf, baseRent } from '../../game/bases.js'
 import { isSanctioned } from '../../game/sanctions.js'
 import { FACTIONS, FACTION_TYPES } from '../../data/factions.js'
+import { exportPartners, importPartners, fmtUsd, flowTotals, FLOW_YEAR, FLOW_SOURCES } from '../../game/tradeflows.js'
 
 export { milPower }
 
@@ -404,6 +405,47 @@ function Dossier({ t, game, human, dispatch, setUi }) {
           <div className="stat-line">
             <span className="stat-line__k"><Icon name="labor" size={13} /> Population aged 0–14</span>
             <span className="stat-line__v">{t.data.youthPct ? `${t.data.youthPct}%` : '—'} <small>future manpower</small></span>
+          </div>
+
+          {/* B3: who buys from whom — valued top-partner flows */}
+          <div className="panel-title mt12" style={{ fontSize: 11 }}>
+            Exports to — top partners
+          </div>
+          <div className="card mt8" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {exportPartners(t.data).length === 0 && (
+              <div className="small muted">No partner data for this territory.</div>
+            )}
+            {exportPartners(t.data).map((p) => (
+              <div className="trade-flow" key={`e-${p.name}`}>
+                <span className="trade-flow__name" title={`Sells to ${p.name}`}>{p.name}</span>
+                <span className="trade-flow__bar" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, Math.max(3, p.share))}%` }} />
+                </span>
+                <b className="trade-flow__val">{fmtUsd(p.valueUsd)}</b>
+                <small className="dim num">{p.share}%</small>
+              </div>
+            ))}
+          </div>
+          <div className="panel-title mt12" style={{ fontSize: 11 }}>
+            Imports from — top partners
+          </div>
+          <div className="card mt8" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {importPartners(t.data).length === 0 && (
+              <div className="small muted">No partner data for this territory.</div>
+            )}
+            {importPartners(t.data).map((p) => (
+              <div className="trade-flow" key={`i-${p.name}`}>
+                <span className="trade-flow__name" title={`Buys from ${p.name}`}>{p.name}</span>
+                <span className="trade-flow__bar" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, Math.max(3, p.share))}%` }} />
+                </span>
+                <b className="trade-flow__val">{fmtUsd(p.valueUsd)}</b>
+                <small className="dim num">{p.share}%</small>
+              </div>
+            ))}
+          </div>
+          <div className="small muted mt8">
+            {FLOW_YEAR} — {flowTotals(t.data).estimated ? FLOW_SOURCES.goodsEst : FLOW_SOURCES.goods}
           </div>
 
           <div className="small muted mt8">

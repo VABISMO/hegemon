@@ -62,6 +62,10 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
 - **Colour-blind safe** — the owner palette is optimised and machine-verified (402 checks)
   to stay distinguishable under protanopia and deuteranopia, with border patterns as a
   second identification channel.
+- **Trade flows (who sells what to whom)** — every dossier lists **Exports to / Imports
+  from — top partners** with real UN Comtrade/IMF DOTS shares valued in dollars (live
+  World Bank totals, or a labelled GDP × openness estimate offline), plus SIPRI arms
+  supplier/customer slices — all in the `trade_flows` schema the alliance layer builds on.
 - **Live data** — the data API pulls World Bank indicators weekly (population, GDP, cereal,
   fisheries, water, military) into **MongoDB**, falling back to a bundled snapshot offline.
 - **Accounts** — email/password (scrypt-hashed) or Google Sign-In; sessions are HttpOnly
@@ -198,7 +202,7 @@ reachable, otherwise a local JSON file — same interface. Full source tables:
 ## Testing — validated against real history, in CI
 
 ```bash
-npm test              # smoke + battles + wars + colours + missiles + actions + balance + factions
+npm test              # … + balance + factions + tradeflows (see test:* scripts)
 npm run test:e2e      # full browser test, single player (Chromium)
 npm run test:e2e:mp   # multiplayer browser test — two isolated sessions
 ```
@@ -242,8 +246,11 @@ predicted duration lands within ±2.5× of history:
 - `test:factions` — 48 checks for B2: footprint data integrity (every territory
   playable), type/footprint/kind gates on all three bonuses, exact discounted costs,
   AI auto-assignment, join/migration paths.
+- `test:tradeflows` — 32 checks for B3: the `{seller, buyer, goods, value_usd,
+  year, source}` schema, valuations (live WB vs labelled offline estimate), SIPRI
+  arms slices, partner sorting and the `tradeBetween` gate for B4 alliances.
 - `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` — 49 checks in real Chromium: entry choice, ⚖ balance badge, ⚜ faction picker + card, mode picker + victory slider,
+- `test:e2e` — 50 checks in real Chromium: entry choice, ⚖ balance badge, ⚜ faction picker + card, valued trade lists, mode picker + victory slider,
   landing, mandatory auth, guided tour, refresh persistence, map, tooltips, recruitment,
   intel, data layers, time controls, attack dialog (missiles + no-scroll). Zero console errors.
 - `test:e2e:mp` — 33 checks across **two isolated browser sessions**: creates a **Battle**
