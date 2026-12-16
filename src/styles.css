@@ -2168,3 +2168,33 @@ html, body {
 }
 .sect-card__blurb { font-size: 12px; line-height: 1.5; color: var(--text-dim); }
 .sect-card__foot { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ============================================================
+   B3 — trade partner rows in the intel dossier
+   ============================================================ */
+.trade-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(50px, 90px) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.trade-flow__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.trade-flow__bar {
+  height: 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.trade-flow__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--info), #7dd3fc);
+}
+.trade-flow__val { color: var(--text); font-variant-numeric: tabular-nums; }

@@ -1,6 +1,6 @@
 # HEGEMON — Backlog (post-v1)
 
-Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅ and B2 ✅ implemented, B3–B5 in progress.
+Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅, B2 ✅ and B3 ✅ implemented, B4–B5 in progress.
 
 ## B1. Choose your country at game start ✅ IMPLEMENTED (2026-12-16)
 
@@ -45,7 +45,28 @@ Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocke
   e2e-SP +5, e2e-mp +2.
 
 
-## B3. Trade-relations database ("who sells what to whom")
+## B3. Trade-relations database ("who sells what to whom") ✅ IMPLEMENTED (2026-12-16)
+
+- **Done**: `src/game/tradeflows.js` — the `trade_flows` schema exactly:
+  `{seller, buyer, goods, value_usd, year, source}`. Goods flows from the real
+  curated UN Comtrade/IMF DOTS top-partners shares (`trade.js`), valued as
+  share × World Bank direction totals; arms flows from the SIPRI-style
+  supplier/customer shares (`arms.js`), valued as `arms % of trade` split by
+  partner share; dated `2023`, sourced per row. `flowTotals` prefers the live
+  WB exports/imports (weekly sync) and falls back to the documented offline
+  estimate **GDP × trade openness ÷ 2**, flagged in the source label
+  (`goodsEst`/`armsEst`) so an estimate never pretends to be live.
+  Helpers: `exportPartners`/`importPartners` (valued + sorted),
+  `fmtUsd`, and **`tradeBetween(a, b)` → {direct, shared}** — the exact gate
+  B4's trade-path alliance will read (direct flows deduped across both
+  directions + common trade partners).
+  UI (the spec's trade tab): the Intel dossier shows **"Exports to / Imports
+  from — top partners"** lists — partner · share bar · dollar value · % — with
+  the year + source note under them (and the SIPRI arms chips were already
+  present). Collection seeding + endpoint (`trade_flows` in the store, same
+  weekly-sync pattern) is deferred to **B5** where the seeding scripts live.
+- **Tests**: `scripts/tradeflow-tests.mjs` (32 checks, in `npm test`) + e2e
+  dossier check (valued lists present).
 - DB: `trade_flows` → { seller, buyer, goods, value_usd, year, source }.
 - Real sources to wire in v2: **UN Comtrade** (goods trade), **SIPRI** (arms transfers), **IEA/EIA** (energy flows).
 - UI: trade tab on a country → "exports to / imports from" lists; used to derive **alliances**.

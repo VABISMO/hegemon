@@ -258,11 +258,16 @@ const dossier = await page.evaluate(() => {
     hasStrayDoubleZero: /\b00\b(?!\d)/.test(body) && /Beijing\s*00/.test(body),
     hasMil: /personnel/.test(body),
     hasChina: /China/.test(body),
+    hasExports: /Exports to — top partners/.test(body),
+    hasImports: /Imports from — top partners/.test(body),
+    hasFlowValue: /\$\d+(\.\d+)?[BM]/.test(body),
   }
 })
 check(dossier.hasDossier, 'dossier opens')
 check(!dossier.hasStrayDoubleZero, 'no stray "00" chip bug')
 check(dossier.hasMil && dossier.hasChina, 'dossier shows real armed forces for China')
+check(dossier.hasExports && dossier.hasImports && dossier.hasFlowValue,
+  'trade lists valued top partners (B3: exports to / imports from)')
 await page.screenshot({ path: `${OUT}/intel.png` })
 
 // ---------- 8. map data layer ----------

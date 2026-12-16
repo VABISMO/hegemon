@@ -63,8 +63,23 @@ written. Split into: what still has to be **built**, what still has to be
       Server validates `sect` (`400` unknown key) on create AND join.
       Tests: `scripts/faction-tests.mjs` **48/48** (in `npm test`), MP-API +9,
       e2e-SP +5 (picker/card), e2e-mp +2 (pickers present)
-- [ ] **B3. Trade-relations DB** — `trade_flows` from UN Comtrade / SIPRI / IEA
-      with a per-country exports/imports tab
+- [x] **B3. Trade-relations DB** ✅ (2026-12-16, this batch) —
+      `src/game/tradeflows.js`: the backlog schema exactly —
+      `{seller, buyer, goods, value_usd, year, source}` rows built from the real
+      curated snapshots (goods = UN Comtrade/IMF DOTS top-partners shares ×
+      World Bank direction totals; arms = SIPRI supplier/customer shares ×
+      `arms % of trade` slice, both dated `2023` with source labels);
+      `flowTotals` prefers live WB exports/imports and falls back to the
+      documented offline estimate **GDP × trade openness ÷ 2** (the bundled
+      snapshot has no WB totals — labelled `goodsEst`/`armsEst` so nothing
+      pretends to be live); `exportPartners`/`importPartners` (valued, sorted)
+      feed the UI; `tradeBetween(a, b)` = direct flows (deduped) + shared trade
+      partners — the gate B4's trade-path alliance reads.
+      UI: Intel dossier gains **"Exports to / Imports from — top partners"**
+      lists (name · share bar · `$ value` · %) + source/year note. The collection
+      seeding script + endpoint land in B5 (same weekly-sync pattern).
+      Tests: `scripts/tradeflow-tests.mjs` **32/32** (in `npm test`), e2e +1
+      (dossier lists valued)
 - [ ] **B4. Alliance system** — proposals gated by trade path or sect path
       (your sect decides which is open/cheaper), exchange + non-aggression +
       shared vision, breakable with penalty, AI proposes by the same rules
@@ -129,7 +144,7 @@ written. Split into: what still has to be **built**, what still has to be
       projections carry the mode
 - [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
       + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
-      create/join/validation ✓, e2e-SP mode UI (49 checks), e2e-MP creates a
+      create/join/validation ✓, e2e-SP mode UI (50 checks), e2e-MP creates a
       BATTLE game end-to-end (editor seed → invite → join side cards → HUD
       meter → shared pause): **33/33**
 - [x] Docs: README "Two game modes" bullet, Rules panel mode section,
@@ -163,9 +178,10 @@ Local suite (all must pass, exact expected results):
       wars `ALL HISTORICAL BATTLES WITHIN BAND ✓` (13 wars) · colours
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
-      `40 passed, 0 failed` · factions `48 passed, 0 failed`
+      `40 passed, 0 failed` · factions `48 passed, 0 failed` · tradeflows
+      `32 passed, 0 failed`
 - [x] `node scripts/multiplayer-tests.mjs` → `85 passed, 0 failed`
-- [x] `node scripts/e2e.mjs` → `49 passed, 0 failed`, **zero console errors**
+- [x] `node scripts/e2e.mjs` → `50 passed, 0 failed`, **zero console errors**
 - [x] `node scripts/e2e-mp.mjs` → `33 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
