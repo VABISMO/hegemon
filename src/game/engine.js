@@ -28,11 +28,12 @@ import {
   humanId, canAfford, missingResources, pay, pauseFor,
 } from './state.js'
 import { resolveMissileImpact } from './arsenal.js'
-import { sameSide } from './state.js'
+import { sameSide, areAllied } from './state.js'
 import { handicapFor, scaleArmy } from './balance.js'
 import { normalizeSect, factionForTerritory, bonusPct, discountedCost, bonusFor, factionFor } from './sects.js'
+import { emptyDiplomacy, applyDiplomacyMonth } from './diplomacy.js'
 
-export { sameSide } from './state.js'
+export { sameSide, areAllied } from './state.js'
 
 // public API re-exports: consumers keep importing from the engine
 export { handicapFor, scaleArmy, strengthScore, SUPERPOWER_TOP, SUPERPOWER } from './balance.js'
@@ -41,10 +42,16 @@ export {
   discountedCost, factionForTerritory,
 } from './sects.js'
 export { FACTIONS, FACTION_BY_KEY, FACTION_KEYS, FACTION_TYPES } from '../data/factions.js'
+export {
+  proposeAllianceFor, respondProposalFor, breakAllianceFor, alliancePathFor,
+  minOfferFor, aiAccepts, alliancesOf, proposalsFor, normalizeTerms,
+  DURATION_CHOICES, MAX_ACTIVE, BREAK_FEE, emptyDiplomacy, applyDiplomacyMonth,
+} from './diplomacy.js'
 
 // public API re-exports: consumers keep importing from the engine
-export { armyStr, formatDate, dayOf, travelDays } from './state.js'
+export { armyStr, formatDate, dayOf, travelDays, pushReport } from './state.js'
 export { queueMissile, queueMissileBuild, queueBmdBuild, queueMissileFor, queueMissileBuildFor, queueBmdBuildFor } from './arsenal.js'
+export { strikeOptions } from './missiles.js'
 import {
   MISSILE_TIERS, MISSILE_TIERS_LIST, BMD_MAX,
 
@@ -151,6 +158,7 @@ export function createGame({ country, difficulty = 'normal', data, mode = 'conqu
     log: [],
     logSeq: 0,
     history: [], // persistent battle history (last50)
+    diplomacy: emptyDiplomacy(), // B4 alliances, proposals, log
     totalTerritories: names.length,
     humanId: humanIdx,
   }
@@ -283,6 +291,9 @@ export function migrateSave(saved, freshData) {
       }
       if (pl.sect === undefined) pl.sect = null // B2: old saves play without factions
     }
+  }
+  if (!saved.diplomacy || !Array.isArray(saved.diplomacy.alliances)) {
+    saved.diplomacy = emptyDiplomacy() // B4: old saves start with no pacts
   }
   // battle history + per-side supply spend (features added after old saves)
   if (!Array.isArray(saved.history)) saved.history = []
@@ -623,6 +634,7 @@ export function startAttackFor(s, from, to, commitment, playerId) {
   const d = s.territories[to]
   if (!a || !d || a.owner !== playerId || d.owner === null || d.owner === playerId) return s
   if (sameSide(s, playerId, d.owner)) return s // battle mode: no friendly fire
+  if (areAllied(s, playerId, d.owner)) return s // B4: non-aggression pact (break it first)
   if (!(ADJACENCY[from] || []).includes(to)) return s
   if (Object.values(s.battles).some((bt) => bt.state === 'active' && (bt.from === from || bt.to === to))) return s
 
@@ -789,8 +801,14 @@ function triggerAutoPause(s, event, attackerId, defenderId) {
  */
 export function tick(s, dtDays) {
   if (dtDays <= 0 || s.winner !== null || s.clock.speed === 0) return s
+  const prevDay = s.clock.day
   const n = clone(s)
   n.clock.day += dtDays
+
+  // B4: crossed a month boundary → alliance installments + expiries
+  if (Math.floor(n.clock.day / 30) !== Math.floor(prevDay / 30)) {
+    applyDiplomacyMonth(n, prevDay)
+  }
 
   // 1. continuous income (monthly production spread over 30 days)
   recomputeIncome(n)
@@ -1288,14 +1306,23 @@ export function setAutoPause(s, opts) {
  */
 export function advanceReportFor(s, close = false, mineId = null) {
   const n = clone(s)
-  const mine = (r) => mineId === null || r.attacker === mineId || r.defender === mineId
+  // display/close reach: own battles AND allied ones (B4 shared vision);
+  // pause holds release on OWN participation only (allied reports never
+  // paused me, so they must not keep my hold alive)
+  const mine = (r) =>
+    mineId === null ||
+    r.attacker === mineId ||
+    r.defender === mineId ||
+    areAllied(s, mineId, r.attacker) ||
+    areAllied(s, mineId, r.defender)
+  const own = (r) => mineId === null || r.attacker === mineId || r.defender === mineId
   if (close) n.reportQueue = n.reportQueue.filter((r) => !mine(r))
   else {
     const i = n.reportQueue.findIndex(mine)
     if (i >= 0) n.reportQueue.splice(i, 1)
     else if (n.reportQueue.length > 0) n.reportQueue.shift()
   }
-  const mineLeft = n.reportQueue.some(mine)
+  const mineLeft = n.reportQueue.some(own)
   if (!mineLeft) {
     if (!Array.isArray(n.clock.holds)) n.clock.holds = []
     const before = n.clock.holds.length

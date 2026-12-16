@@ -42,12 +42,23 @@ export function pushReport(s, rep) {
   // just the first human) and pauses attributed to that player.
   // AI-vs-AI battles never reach the modal — the battle history already
   // records them and nobody is meant to read them.
-  const involved = [rep.attacker, rep.defender].find((id) => s.players[id] && !s.players[id].isAI)
-  rep.human = involved !== undefined
+  // B4 shared vision: humans ALLIED to a participant see the report too
+  // (queued for reading; pause stays with the participating humans only).
+  const participants = [rep.attacker, rep.defender].filter((id) => s.players[id])
+  const viewers = new Set()
+  for (const id of participants) {
+    if (!s.players[id].isAI) viewers.add(id)
+    for (const p of s.players) {
+      if (!p.isAI && p.id !== id && areAllied(s, p.id, id)) viewers.add(p.id)
+    }
+  }
+  rep.human = viewers.size > 0
   if (!rep.human) return
+  rep.viewers = [...viewers]
   s.reportQueue.push(rep)
   if (s.reportQueue.length > 20) s.reportQueue.shift()
-  if (s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
+  const involved = participants.find((id) => !s.players[id].isAI)
+  if (involved !== undefined && s.autoPause.report && s.clock.speed !== 0 && s.winner === null) {
     pauseFor(s, 'report', involved)
   }
 }
@@ -144,4 +155,26 @@ export function sameSide(s, a, b) {
   const pa = s.players[a]
   const pb = s.players[b]
   return !!pa && !!pb && !!pa.side && pa.side === pb.side
+}
+
+/**
+ * Is there a live non-aggression pact between two powers? (B4 —
+ * state predicate living beside `sameSide` so diplomacy and the
+ * report queue never import each other.)
+ * @param {object} s game state
+ * @param {number|null} a player id
+ * @param {number|null} b player id
+ * @returns {boolean}
+ */
+export function areAllied(s, a, b) {
+  if (a === null || b === null || a === b) return false
+  const d = s.diplomacy
+  if (!d?.alliances?.length) return false
+  const day = s.clock?.day ?? 0
+  return d.alliances.some(
+    (al) =>
+      al.status === 'active' &&
+      day < al.untilDay &&
+      ((al.a === a && al.b === b) || (al.a === b && al.b === a))
+  )
 }

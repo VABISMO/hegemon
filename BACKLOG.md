@@ -1,6 +1,6 @@
 # HEGEMON — Backlog (post-v1)
 
-Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅, B2 ✅ and B3 ✅ implemented, B4–B5 in progress.
+Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅, B2 ✅, B3 ✅ and B4 ✅ implemented, B5 in progress.
 
 ## B1. Choose your country at game start ✅ IMPLEMENTED (2026-12-16)
 
@@ -71,7 +71,41 @@ Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocke
 - Real sources to wire in v2: **UN Comtrade** (goods trade), **SIPRI** (arms transfers), **IEA/EIA** (energy flows).
 - UI: trade tab on a country → "exports to / imports from" lists; used to derive **alliances**.
 
-## B4. Alliance system
+## B4. Alliance system ✅ IMPLEMENTED (2026-12-16)
+
+- **Done**: `src/game/diplomacy.js` (engine re-exports the whole API) —
+  `alliancePathFor` implements the backlog's **two gates**: the **sect path**
+  (same faction; free offers allowed — "your sect decides which path is open")
+  and the **trade path** (direct flow or shared trade partner through B3's
+  `tradeBetween`); different sects WITHOUT trade are refused with exactly the
+  spec's reason ("cross-sect alliances require a trade route"). Battle mode
+  has no pacts (the other side is the enemy).
+  An alliance record `{a, b, path, res, perTurn, days, untilDay}` grants:
+  **periodic resource exchange** — installments land on month boundaries in
+  `tick` (each crossed month, capped by funds, shortfall logged); **non-
+  aggression** — `areAllied` hard-gates `startAttackFor`, `queueMissileFor`
+  and `strikeOptions` for players, and `aiAttack` skips allies (verified by a
+  paired control test: the same AI invades its neighbour, then never does
+  with pacts in place); **shared vision** — allied humans receive each
+  other's battle reports (queue + modal filter + advance rights; the pause
+  stays with participants only). **Breaking** (either side) ends it at once
+  with a **50-credit reparation** to the former ally (capped by the breaker's
+  holdings) and both a public log line and the diplomacy log.
+  **AI obeys the same rules**: `aiDiplomacy` runs once per AI per month,
+  scores candidates by affinity (same sect ≫ direct trade > shared partner),
+  and proposes through the SAME `proposeAllianceFor`/`aiAccepts` gauntlet
+  (path, `minOfferFor` — sect0 / trade ≥1 —, capacity of3); AI↔AI pacts
+  form emergently (observed live: an orthodox sect bloc of four), AI→human
+  proposals park as **pending** with an Intel-tab badge for Accept/Decline.
+  Surfaces: `AllianceDialog` (path chip, locked-path explainer, offer +
+  duration + totals, accept/decline/break), Intel → **Diplomacy** section
+  (propose on the selected country, incoming proposals, my pacts, log tail),
+  neighbour `Ally` chip, AttackDialog guard, Activity `Diplomacy` filter.
+  Client and server share one path through the action whitelist
+  (`propose`/`respond`/`breakAlliance`); `migrateSave` backfills an empty
+  container so old saves simply start unpacted.
+- **Tests**: `scripts/diplomacy-tests.mjs` (59 checks, in `npm test`),
+  MP-API +9, e2e +6 (propose → pact → break → locked path).
 - Ally with a territory (or bloc) in exchange for resources (or free, if conditions align).
 - An alliance = periodic resource exchange + non-aggression + shared vision; can be broken (with penalty).
 - **Who you can ally with is gated by two paths:**

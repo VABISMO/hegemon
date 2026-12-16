@@ -4,7 +4,7 @@ import { ResIcon, fmt } from '../../ui/bits.jsx'
 import { UNITS, UNIT_KEYS, armyCount, armyValue } from '../../game/units.js'
 import { RESOURCES, RESOURCE_KEYS, countryIncome, milPower } from '../../game/formulas.js'
 import { neighborsOf } from '../../game/geo.js'
-import { estimateAttack, defenseBonus, bonusFor } from '../../game/engine.js'
+import { estimateAttack, defenseBonus, bonusFor, alliancePathFor, areAllied, alliancesOf, proposalsFor } from '../../game/engine.js'
 import { playerColor, territoryColor, NEUTRAL_COLOR } from '../../ui/colors.js'
 import { Sparkline } from '../../ui/Sparkline.jsx'
 import { blocsOf } from '../../game/alliances.js'
@@ -150,6 +150,12 @@ function Dossier({ t, game, human, dispatch, setUi }) {
   const inc = countryIncome(t.data)
   const adj = neighborsOf(t.name)
   const wars = Object.values(game.battles).filter((b) => b.state === 'active' && (b.to === t.name || b.from === t.name))
+  // B4 diplomacy: proposals awaiting me, my live pacts, the log tail
+  const pendingToMe = human ? proposalsFor(game, human.id) : []
+  const myPacts = human
+    ? alliancesOf(game, human.id).filter((al) => al.status === 'active' && game.clock.day < al.untilDay)
+    : []
+  const diploLog = game.diplomacy?.log || []
   const mil = milPower(t.data)
   const milUsd = ((t.data.gdp || 0) * (t.data.milGdp || 0)) / 100
   // this country's weight vs the world's biggest producer/top power
@@ -480,6 +486,117 @@ function Dossier({ t, game, human, dispatch, setUi }) {
           ))}
         </div>
       </section>
+
+      {/* B4: propose, answer and manage pacts */}
+      {human && (
+        <section>
+          <div className="panel-title mt12" style={{ fontSize: 11 }}>
+            Diplomacy
+            {pendingToMe.length > 0 && (
+              <span className="chip chip--warn" style={{ marginLeft: 6 }}>
+                {pendingToMe.length} new
+              </span>
+            )}
+          </div>
+          <div className="card mt8" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {/* the selected country: its path & the propose button */}
+            {t.owner !== null && t.owner !== human.id && (() => {
+              const pact = areAllied(game, human.id, t.owner)
+              const path = alliancePathFor(game, human.id, t.owner)
+              return (
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {pact ? (
+                    <span className="chip chip--ok">
+                      <Icon name="link" size={12} /> Allied with {game.players[t.owner].name}
+                    </span>
+                  ) : path.ok ? (
+                    <span className={`chip ${path.path === 'sect' ? 'chip--ok' : 'chip--info'}`} title={path.reason}>
+                      <Icon name={path.path === 'sect' ? 'globe' : 'cart'} size={12} /> {path.path} path open
+                    </span>
+                  ) : (
+                    <span className="chip chip--warn" title={path.reason}>
+                      <Icon name="lock" size={12} /> No alliance path
+                    </span>
+                  )}
+                  <button
+                    className="btn btn--sm btn--primary"
+                    onClick={() => setUi((u) => ({ ...u, dialog: { type: 'alliance', to: t.name } }))}
+                  >
+                    <Icon name="link" size={13} /> {pact ? 'Manage pact…' : 'Propose alliance…'}
+                  </button>
+                </div>
+              )
+            })()}
+
+            {/* proposals addressed to me */}
+            {pendingToMe.map((p) => (
+              <div className="row" key={p.id} style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="small grow" style={{ minWidth: 0 }}>
+                  <b>{game.players[p.from]?.name}</b> proposes · {p.path} path ·{' '}
+                  {p.terms.perTurn > 0
+                    ? `${p.terms.perTurn} ${RESOURCES.find((r) => r.key === p.terms.res)?.name?.toLowerCase() || p.terms.res}/turn · `
+                    : 'free · '}
+                  {p.terms.days}d
+                </span>
+                <button
+                  className="btn btn--sm btn--ok"
+                  onClick={() => dispatch({ type: 'respond', id: p.id, accept: true })}
+                >
+                  <Icon name="check" size={12} /> Accept
+                </button>
+                <button
+                  className="btn btn--sm btn--danger"
+                  onClick={() => dispatch({ type: 'respond', id: p.id, accept: false })}
+                >
+                  <Icon name="x" size={12} /> Decline
+                </button>
+              </div>
+            ))}
+            {pendingToMe.length === 0 && myPacts.length === 0 && diploLog.length === 0 && (
+              <div className="small muted">
+                No pacts yet. Open one from any country dossier — a shared sect or a trade route
+                is the gate.
+              </div>
+            )}
+
+            {/* my active alliances */}
+            {myPacts.map((al) => {
+              const otherId = al.a === human.id ? al.b : al.a
+              return (
+                <div className="row" key={al.id} style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="small grow" style={{ minWidth: 0 }}>
+                    <span className="chip chip--ok" style={{ marginRight: 6 }}>🤝</span>
+                    <b>{game.players[otherId]?.name}</b> · {al.path} ·{' '}
+                    {al.perTurn > 0
+                      ? `${al.perTurn} ${RESOURCES.find((r) => r.key === al.res)?.name?.toLowerCase() || al.res}/turn · `
+                      : 'free · '}
+                    day {Math.floor(game.clock.day)}/{al.untilDay}
+                  </span>
+                  <button
+                    className="btn btn--sm btn--danger"
+                    onClick={() => dispatch({ type: 'breakAlliance', id: al.id })}
+                    title="Ends now —50 credits in reparations to the former ally"
+                  >
+                    <Icon name="warn" size={12} /> Break (−50 cr)
+                  </button>
+                </div>
+              )
+            })}
+
+            {/* recent diplomacy log */}
+            {diploLog.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
+                {diploLog.slice(0, 5).map((l) => (
+                  <span key={l.id} className="small dim" style={{ lineHeight: 1.4 }}>
+                    <span className="num" style={{ marginRight: 6 }}>D{Math.floor(l.day) + 1}</span>
+                    {l.text}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
             {/* trends: World Bank year-series */}
       {t.data.hist && Object.keys(t.data.hist).length > 0 && (

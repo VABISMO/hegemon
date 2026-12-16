@@ -270,6 +270,51 @@ check(dossier.hasExports && dossier.hasImports && dossier.hasFlowValue,
   'trade lists valued top partners (B3: exports to / imports from)')
 await page.screenshot({ path: `${OUT}/intel.png` })
 
+// ---------- 7b. diplomacy flow (B4): Spain ↔ China, direct trade ----------
+console.log('\n[7b] Diplomacy — propose, pact, break, locked path')
+const clickByText = (sel, text) =>
+  page.evaluate(
+    ({ sel, text }) => {
+      const el = [...document.querySelectorAll(sel)].find((b) => b.textContent.includes(text))
+      if (el) el.click()
+      return !!el
+    },
+    { sel, text }
+  )
+check(await clickByText('button', 'Propose alliance'), 'dossier offers the propose button (China)')
+await sleep(300)
+const dialogText = await page.evaluate(() => document.querySelector('.cmd-panel')?.textContent || '')
+check(/Alliance — China/.test(dialogText) && /TRADE PATH/.test(dialogText),
+  'proposal dialog opens with the trade path (Spain↔China direct)')
+check(/Send proposal/.test(dialogText), 'dialog shows the send action')
+await clickByText('.cmd-panel button', 'Send proposal')
+await sleep(500)
+check(await page.evaluate(() => document.body.textContent.includes('Allied with China')),
+  'pact forms → dossier shows the alliance chip')
+await clickByText('button', 'Break (')
+await sleep(500)
+const afterBreak = await page.evaluate(() => document.body.textContent.includes('Allied with China'))
+check(!afterBreak, 'breaking returns the dossier to the propose state')
+
+// locked path: Bahamas shares no trade route with Spain and no sect
+await page.$eval('.panel-scroll input', (el) => {
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  set.call(el, 'Bahamas')
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+})
+await sleep(400)
+await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.panel-scroll .btn')].filter((b) => b.textContent.includes('Bahamas'))
+  rows[0]?.click()
+})
+await sleep(400)
+await clickByText('button', 'Propose alliance')
+await sleep(300)
+const lockedText = await page.evaluate(() => document.querySelector('.cmd-panel')?.textContent || '')
+check(/No path to an alliance/.test(lockedText), 'no-route country shows the locked-path explanation')
+await clickByText('.cmd-panel button', 'Close')
+await sleep(200)
+
 // ---------- 8. map data layer ----------
 console.log('\n[8] Map data layers')
 await page.evaluate(() => {

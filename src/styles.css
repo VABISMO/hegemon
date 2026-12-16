@@ -301,6 +301,7 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; letter-spac
 .log-line--conquest { background: rgba(245, 165, 36, 0.08); }
 .log-line--economy { background: rgba(61, 214, 140, 0.05); }
 .log-line--system { color: var(--text-dim); }
+.log-line--diplomacy { background: rgba(61, 214, 140, 0.06); }
 
 /* ============================================================
    Map
