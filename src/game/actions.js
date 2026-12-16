@@ -50,8 +50,16 @@ const ACTIONS = {
       : null,
   // report queue is shared but each commander only dismisses THEIRS
   advanceReport: (s, me, a) => advanceReportFor(s, !!a.close, me),
-  // auto-pause settings are a shared world setting (v1)
-  setAutoPause: (s, _me, a) => (a.opts && typeof a.opts === 'object' ? setAutoPause(s, a.opts) : null),
+  // auto-pause settings are a shared world setting (v1) — only known
+  // boolean flags may enter the state (no arbitrary key injection)
+  setAutoPause: (s, _me, a) => {
+    if (!a.opts || typeof a.opts !== 'object') return null
+    const ALLOWED = ['myBattle', 'underAttack', 'queueDone', 'report', 'autoPass']
+    const clean = {}
+    for (const k of ALLOWED) if (typeof a.opts[k] === 'boolean') clean[k] = a.opts[k]
+    if (Object.keys(clean).length === 0) return null
+    return setAutoPause(s, clean)
+  },
   // shared pause: each player holds/releases their own pause
   pause: (s, me) => setSpeed(s, 0, 'manual', me),
   resume: (s, me) => setSpeed(s, 1, 'manual', me),

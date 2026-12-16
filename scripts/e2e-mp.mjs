@@ -101,6 +101,9 @@ try {
   await sleep(600)
   check(await A.evaluate(() => !document.querySelector('.auth-tabs')), 'host registered')
 
+  // create as Battle mode → covers the side cards on join + the HUD meter
+  await A.evaluate(() => [...document.querySelectorAll('.mode-pick__opt')].find((b) => /Battle/.test(b.textContent))?.click())
+  await sleep(400)
   await A.type('#mp-name', 'E2E War')
   await A.select('#mp-country', 'France')
   await sleep(200)
@@ -109,6 +112,8 @@ try {
   )
   await sleep(2500)
 
+  const seeded = await A.evaluate(() => document.querySelectorAll('.side-chip').length)
+  check(seeded > 100, 'battle mode seeds the side editor', `chips=${seeded}`)
   const invite = await A.evaluate(() => {
     const input = [...document.querySelectorAll('.modal input')].find((i) => i.readOnly && /\/g\//.test(i.value))
     return input ? input.value : null
@@ -127,6 +132,8 @@ try {
   await B.goto(invite, { waitUntil: 'networkidle2', timeout: 45000 })
   await sleep(1200)
   check(await B.$('#join-country'), 'join screen renders for the invite')
+  check((await B.$$('.join-sides .side-panel')).length === 2, 'join screen shows both side cards with totals')
+  check(/Side A/.test(await B.evaluate(() => document.body.textContent)), 'side labels visible on join screen')
   check(
     await B.evaluate(() => {
       const opt = [...document.querySelectorAll('#join-country option')].find((o) => o.value === 'France')
@@ -155,6 +162,8 @@ try {
   check(inviteChip, 'A sees the invite chip in the top bar')
   const joinedLabel = await A.evaluate(() => document.body.textContent.match(/Invite · (\d+) joined/)?.[1])
   check(joinedLabel === '2', 'top bar counts both commanders', `got ${joinedLabel}`)
+  const battleMeter = await A.evaluate(() => document.querySelector('.victory-meter__label')?.textContent || '')
+  check(/Battle · Side A/.test(battleMeter), 'HUD shows the side strength meter', battleMeter.slice(0, 60))
 
   // ---------- [3] both watch the same world tick ----------
   console.log('\n[3] shared world')
@@ -239,6 +248,32 @@ try {
   check(resumedA && resumedB, 'last hold released → world resumes for both')
 
   await A.screenshot({ path: `${OUT}/3-a-resumed.png` })
+
+  // ---------- chat (B9) ----------
+  console.log('\n[6] Team chat')
+  await A.bringToFront()
+  await A.evaluate(() => document.querySelector('.chat-dock__btn')?.click())
+  await sleep(400)
+  await A.type('.chat-dock__form input', 'Hello from A')
+  await A.evaluate(() => [...document.querySelectorAll('.chat-dock__form button')].find((b) => /Send/.test(b.textContent))?.click())
+  await sleep(900)
+  const aMsgs = await A.evaluate(() => [...document.querySelectorAll('.chat-msg__text')].map((x) => x.textContent))
+  check(aMsgs.includes('Hello from A'), 'message shows in the sender panel', JSON.stringify(aMsgs.slice(-3)))
+  // B has the panel closed → unread badge
+  await B.bringToFront()
+  await sleep(2600) // B's poll picks it up
+  const badge = await B.evaluate(() => document.querySelector('.chat-dock__badge')?.textContent)
+  check(!!badge && badge !== '0', 'receiver gets an unread badge', `badge=${badge}`)
+  await B.evaluate(() => document.querySelector('.chat-dock__btn')?.click())
+  await sleep(500)
+  const bMsgs = await B.evaluate(() => [...document.querySelectorAll('.chat-msg__text')].map((x) => x.textContent))
+  check(bMsgs.includes('Hello from A'), 'receiver reads the message', JSON.stringify(bMsgs.slice(-3)))
+  // B replies
+  await B.type('.chat-dock__form input', 'Copy that, A')
+  await B.evaluate(() => [...document.querySelectorAll('.chat-dock__form button')].find((b) => /Send/.test(b.textContent))?.click())
+  await sleep(3600) // A's chat poll runs every2.5s — wait a full beat
+  const aAfter = await A.evaluate(() => [...document.querySelectorAll('.chat-msg__text')].map((x) => x.textContent))
+  check(aAfter.includes('Copy that, A'), 'reply arrives at A', JSON.stringify(aAfter.slice(-3)))
 } catch (e) {
   fail++
   console.log(`  ✗ SUITE CRASH: ${e.message}`)

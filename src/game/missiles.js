@@ -220,9 +220,16 @@ export function strikeOptions(s, playerId, to) {
   if (!target || target.owner === null || target.owner === playerId) return out
   // only options that queueMissileFor would actually accept:
   // nuclear heartlands stay off-limits; treaties are BREAKABLE (the UI
-  // warns) — same rule as a ground assault on an ally
+  // warns) — same rule as a ground assault on an ally; same-side strikes
+  // are refused in battle mode (mirrors engine sameSide without an import
+  // cycle — engine already imports this module)
   const targetHome = s.players[target.owner]?.home
   if (isNuclear(to) && targetHome === to) return out
+  if (s.mode === 'battle') {
+    const pa = s.players[playerId]
+    const pb = s.players[target.owner]
+    if (pa && pb && pa.side && pa.side === pb.side) return out
+  }
   for (const t of Object.values(s.territories)) {
     if (t.owner !== playerId || !t.arsenal) continue
     for (const tier of MISSILE_TIERS_LIST) {

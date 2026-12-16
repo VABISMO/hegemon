@@ -7,6 +7,7 @@ import { UNITS, UNIT_KEYS } from '../game/units.js'
 import { fmt } from '../ui/bits.jsx'
 import RulesPanel from './panels/RulesPanel.jsx'
 import MultiplayerLobby from './MultiplayerLobby.jsx'
+import GameModeFields from './GameModeFields.jsx'
 import Rankings from './Rankings.jsx'
 
 // ------------------------------------------------------------
@@ -399,6 +400,9 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
     countries.some((c) => c.name === 'Spain') ? 'Spain' : countries[0]?.name || ''
   )
   const [difficulty, setDifficulty] = useState('normal')
+  const [mode, setMode] = useState('conquest')
+  const [victoryShare, setVictoryShare] = useState(0.5)
+  const [sides, setSides] = useState(null)
   const [showRules, setShowRules] = useState(false)
 
   // entry flow: the landing asks HOW you want to play first, then shows
@@ -842,6 +846,19 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                       Applies to every AI nation at once. Small nations are hard mode whatever you pick.
                     </div>
                   </div>
+
+                  <div style={{ marginTop: 14 }}>
+                    <GameModeFields
+                      countries={countries}
+                      homeCountry={country}
+                      mode={mode}
+                      setMode={setMode}
+                      victoryShare={victoryShare}
+                      setVictoryShare={setVictoryShare}
+                      sides={sides}
+                      setSides={setSides}
+                    />
+                  </div>
                 </section>
 
                 <section className="card">
@@ -916,7 +933,15 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
                 <button
                   className="btn btn--primary"
                   style={{ padding: '13px 42px', fontSize: 15 }}
-                  onClick={() => onStart({ country, difficulty })}
+                  onClick={() =>
+                    onStart({
+                      country,
+                      difficulty,
+                      mode,
+                      sides: mode === 'battle' ? sides : null,
+                      victoryShare,
+                    })
+                  }
                   disabled={!country}
                 >
                   <Icon name="flag" size={17} /> GO TO WAR AS {String(country || '').toUpperCase()}

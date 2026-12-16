@@ -3,7 +3,20 @@ import { RESOURCES, RESOURCE_KEYS } from '../../game/formulas.js'
 import { UNIT_LIST } from '../../game/units.js'
 import { TRAINING_DAYS, UPGRADE_DAYS, UPGRADES, MARKET_PRICES, VICTORY_SHARE } from '../../game/config.js'
 
-export default function RulesPanel() {
+const MODE_RULES = {
+  conquest: {
+    icon: 'trophy',
+    title: 'Conquest — rule the world',
+    text: 'Win by controlling your victory share of all territories (set at creation,10–90%, default50%), by being the last power standing, or by leading the world at the ten-year review.',
+  },
+  battle: {
+    icon: 'sword',
+    title: 'Battle — two sides, one survivor',
+    text: 'Every country belongs to SIDE A or SIDE B. No friendly fire: you can never attack or missile your own side. The war ends when one side holds no territory left — no percentage, no review.',
+  },
+}
+
+export default function RulesPanel({ mode = 'conquest' }) {
   return (
     <>
       <button
@@ -13,6 +26,13 @@ export default function RulesPanel() {
       >
         <Icon name="flag" size={15} /> Replay the guided tour
       </button>
+
+      <section>
+        <div className="panel-title">
+          <Icon name={MODE_RULES[mode].icon} size={14} /> {MODE_RULES[mode].title}
+        </div>
+        <div className="card mt8 small dim">{MODE_RULES[mode].text}</div>
+      </section>
 
       <section>
         <div className="panel-title">

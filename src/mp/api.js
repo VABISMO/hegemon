@@ -74,3 +74,32 @@ export function mpAct(token, action) {
 export function inviteUrl(token) {
   return `${window.location.origin}/g/${token}`
 }
+
+/**
+ * Read chat messages after `since` (empty = last50 for history).
+ * @param {string} token
+ * @param {string} since last message id the client holds
+ * @returns {Promise<{messages: object[], typing: string[], last: string}>}
+ */
+export function mpChat(token, since) {
+  return request(`/api/games/${encodeURIComponent(token)}/chat?since=${encodeURIComponent(since || '')}`)
+}
+
+/**
+ * Send one chat message (1–200 chars, enforced server-side).
+ * @param {string} token
+ * @param {string} text
+ * @returns {Promise<{chat: object[]}>} the room's last100 messages
+ */
+export function mpChatSend(token, text) {
+  return request(`/api/games/${encodeURIComponent(token)}/chat`, { method: 'POST', body: { text } })
+}
+
+/**
+ * Toggle the "typing…" indicator.
+ * @param {string} token
+ * @param {boolean} on
+ */
+export function mpTyping(token, on) {
+  return request(`/api/games/${encodeURIComponent(token)}/chat/typing`, { method: 'POST', body: { on } })
+}

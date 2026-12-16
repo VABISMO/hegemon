@@ -86,7 +86,7 @@ Real games between humans, each from their own home, on one server.
   ④ client lobby/join/pause UI ⑤ tests (API + two-browser e2e) ⑥ docs.
 - Single-player behaviour must stay byte-identical (existing suites are the contract).
 
-## B8. Game modes — Conquest vs Battle ✅ SPEC (2026-12)
+## B8. Game modes — Conquest vs Battle ✅ IMPLEMENTED (2026-12-15)
 
 Two modes, chosen **at game creation** (single-player AND multiplayer).
 Conquest is the current ruleset; Battle is new.
@@ -167,7 +167,7 @@ Shown when Battle mode is selected: in the **SP setup form** (collapsible
 - Tests: side victory, same-side attack/AI/missile refusal, totals math,
   auto-balance fairness, e2e for both editors + join screen.
 
-## B8a. Entry flow + configurable victory share (2026-12)
+## B8a. Entry flow + configurable victory share ✅ (2026-12-15 — entry flow done with B10, victory share done with B8)
 
 - **Landing first asks Single player / Multiplayer** (two big choice cards);
   picking one reveals only that form (SP: nation+difficulty+modes;
@@ -177,7 +177,7 @@ Shown when Battle mode is selected: in the **SP setup form** (collapsible
   enforced by `checkVictory`, shown in the HUD meter ("X % / your slider %")
   and in the rules panel. Battle mode hides the slider (no percentage there).
 
-## B9. Internal multiplayer chat (2026-12)
+## B9. Internal multiplayer chat ✅ IMPLEMENTED (2026-12-16)
 
 Talk inside the match without leaving the game. Discrete by design:
 

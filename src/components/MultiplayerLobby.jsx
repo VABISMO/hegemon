@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../ui/Icons.jsx'
 import { mpListGames, mpCreateGame, inviteUrl } from '../mp/api.js'
+import GameModeFields from './GameModeFields.jsx'
 
 const DIFFICULTIES = [
   { key: 'easy', label: 'Easy — passive neighbours' },
@@ -54,6 +55,9 @@ const LOBBY_ART = (
 export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
   const [games, setGames] = useState(null) // null = loading
   const [query, setQuery] = useState('')
+  const [mode, setMode] = useState('conquest')
+  const [victoryShare, setVictoryShare] = useState(0.5)
+  const [sides, setSides] = useState(null)
   const [form, setForm] = useState({ name: '', isPublic: true, difficulty: 'normal', country: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -80,7 +84,13 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
     setBusy(true)
     setError(null)
     try {
-      const r = await mpCreateGame({ ...form, name: form.name.trim() })
+      const r = await mpCreateGame({
+        ...form,
+        name: form.name.trim(),
+        mode,
+        sides: mode === 'battle' ? sides : null,
+        victoryShare,
+      })
       setCreated(r)
       refresh()
     } catch (e) {
@@ -206,6 +216,19 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
           </div>
 
           {error && <div className="banner-error" style={{ margin: '0 16px' }}>{error}</div>}
+
+          <div className="form-field" style={{ padding: '0 16px' }}>
+            <GameModeFields
+              countries={countries}
+              homeCountry={form.country}
+              mode={mode}
+              setMode={setMode}
+              victoryShare={victoryShare}
+              setVictoryShare={setVictoryShare}
+              sides={sides}
+              setSides={setSides}
+            />
+          </div>
 
           <div style={{ padding: '4px 16px 16px' }}>
             <button

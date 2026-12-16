@@ -148,6 +148,11 @@ export function VictoryModal({ game, onRestart }) {
   const w = game.players[game.winner]
   const counts = territoryCounts(game)
   const total = game.totalTerritories
+  const side = game.winnerSide || null
+  const sideColor = side === 'A' ? 'var(--info)' : side === 'B' ? 'var(--danger)' : null
+  const sideCount = side
+    ? game.players.filter((p) => p.side === side).reduce((n, p) => n + (counts[p.id] || 0), 0)
+    : 0
 
   return (
     <div className="modal-backdrop">
@@ -155,12 +160,13 @@ export function VictoryModal({ game, onRestart }) {
         <div className="modal__body">
           <div className="victory-banner">
             <Icon name="trophy" size={58} className="warn" />
-            <h2 className="victory-banner__title" style={{ color: playerColor(w) }}>
-              {w.name.toUpperCase()} WINS
+            <h2 className="victory-banner__title" style={{ color: sideColor || playerColor(w) }}>
+              {side ? `SIDE ${side} WINS` : `${w.name.toUpperCase()} WINS`}
             </h2>
             <div className="victory-banner__sub">
-              {counts[w.id]} of {total} territories ({Math.round((counts[w.id] / total) * 100)}%) on{' '}
-              {formatDate(game.clock.day)} — after {Math.floor(game.clock.day)} days of world war.
+              {side
+                ? `Side ${side} holds ${sideCount} of ${total} territories (${Math.round((sideCount / total) * 100)}%) on ${formatDate(game.clock.day)} — after ${Math.floor(game.clock.day)} days of war.`
+                : `${counts[w.id]} of ${total} territories (${Math.round((counts[w.id] / total) * 100)}%) on ${formatDate(game.clock.day)} — after ${Math.floor(game.clock.day)} days of world war.`}
             </div>
           </div>
 
@@ -189,7 +195,19 @@ export function VictoryModal({ game, onRestart }) {
                         .filter((t) => t.owner === p.id)
                         .reduce((s, t) => s + armyCount(t.army), 0)}
                     </td>
-                    <td>{p.id === game.winner ? <span className="ok">victor</span> : <span className="muted">defeated</span>}</td>
+                    <td>
+                      {side ? (
+                        p.side === side ? (
+                          <span className="ok">side {side}</span>
+                        ) : (
+                          <span className="muted">defeated</span>
+                        )
+                      ) : p.id === game.winner ? (
+                        <span className="ok">victor</span>
+                      ) : (
+                        <span className="muted">defeated</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
             </tbody>
@@ -330,7 +348,7 @@ export function SourcesModal({ data, onClose }) {
   const startSync = async () => {
     setSyncing(true)
     try {
-      await fetch('/api/sync', { method: 'POST' })
+      await fetch('/api/sync', { method: 'POST', headers: { 'X-Requested-With': 'hegemon' } })
     } catch {
       setSyncing(false)
     }

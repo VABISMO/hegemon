@@ -17,7 +17,8 @@ import { runSync } from './sync.js'
 import { handleAuth, currentUser, sameOrigin, hasCsrfHeader } from './auth.js'
 import {
   createMultiGame, joinMultiGame, listPublicGames, gameMeta, stateFor, act,
-  getRankings, startTicking, saveAllRooms, HttpError,
+  getRankings, sendChat, getChat, setTyping,
+  startTicking, saveAllRooms, HttpError,
 } from './games.js'
 import { SNAPSHOT } from '../src/data/index.js'
 
@@ -220,6 +221,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/sync' && req.method === 'POST') {
+      // same protections as every other mutation (it triggers outbound
+      // fetches + DB writes — not for drive-by cross-site requests)
+      if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
       if (syncState.running) return json(202, { started: false, reason: 'already running' })
       triggerSync()
       return json(202, { started: true })
@@ -250,7 +254,16 @@ const server = http.createServer(async (req, res) => {
         if (!body) return json(400, { error: 'Invalid JSON body' })
         try {
           const created = await createMultiGame(
-            { name: body.name, isPublic: body.public === true, difficulty: body.difficulty, country: body.country },
+            {
+              name: body.name,
+              isPublic: body.public === true,
+              difficulty: body.difficulty,
+              country: body.country,
+              // game modes (B8): pass-through, validated inside createMultiGame
+              mode: body.mode,
+              sides: body.sides,
+              victoryShare: body.victoryShare,
+            },
             user
           )
           return jsonBig(201, created)
@@ -310,6 +323,42 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
+      // ---- in-game chat (B9): seated players only ----
+      if (token && sub === 'chat' && parts[4] === 'typing' && req.method === 'POST') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to play.' })
+        if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
+        const body = await readBody(req)
+        if (!body) return json(400, { error: 'Invalid JSON body' })
+        try {
+          await setTyping(token, user, !!body.on)
+          return json(200, { ok: true })
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+      if (token && sub === 'chat' && req.method === 'POST') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to play.' })
+        if (!sameOrigin(req) || !hasCsrfHeader(req)) return json(403, { error: 'Request blocked for security reasons.' })
+        const body = await readBody(req)
+        if (!body) return json(400, { error: 'Invalid JSON body' })
+        try {
+          return json(200, await sendChat(token, user, body.text))
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+      if (token && sub === 'chat' && req.method === 'GET') {
+        const user = await currentUser(req)
+        if (!user) return json(401, { error: 'Sign in to play.' })
+        try {
+          return json(200, await getChat(token, user, url.searchParams.get('since')))
+        } catch (e) {
+          return gameErr(e)
+        }
+      }
+
       return json(404, { error: 'not found' })
     }
 
@@ -321,7 +370,10 @@ const server = http.createServer(async (req, res) => {
       res.end('Not found. Run `npm run build` for the bundled UI, or use the Vite dev server on :5173.')
     }
   } catch (e) {
-    json(500, { error: String(e?.message || e) })
+    // log the real error server-side; clients get a generic message
+    // (stack traces / file paths must never leave the process)
+    console.error('[api]', e)
+    json(500, { error: 'Internal server error.' })
   }
 })
 

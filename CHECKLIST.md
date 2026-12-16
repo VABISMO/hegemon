@@ -47,37 +47,47 @@ written. Split into: what still has to be **built**, what still has to be
 
 ## B. Game modes — Conquest vs Battle (B8, spec in BACKLOG)
 
-- [ ] Engine: `mode` + `sides` state, `player.side`, `migrateSave` default
-      (`conquest`), `checkVictory` branches (Battle = other side holds nothing)
-- [ ] Same-side friendly fire off: attack dialog filter, AI target skip,
-      `queueMissileFor` refusal, move rules unchanged (own countries only)
-- [ ] Pure module: per-side **force totals** (inf/art/tank/air/naval, missiles,
-      GDP, country count, strength %) + **auto-balance** (greedy alternate picks
-      by army value) — shared by both editors and tests
-- [ ] **UX — mode selector**: segmented cards in SP setup AND MP create
-      (🌍 Conquest "control 50 % of the world" / ⚔️ Battle "two sides, wipe the
-      enemy out"); Battle reveals the side editor
-- [ ] **UX — side editor** (see BACKLOG mockup): two side panels with live
-      totals per number + strength bar, country chips (click to move), search-to-
-      assign, Auto-balance / Reshuffle / Reset; SP version collapsible
-      ("Adjust sides…"), MP version host-only at creation
-- [ ] **UX — join screen**: read-only side cards (same totals) above the country
-      picker; your country's side becomes your side
-- [ ] **UX — HUD/victory**: Battle replaces conquest progress with
-      `A 52 % vs B 48 %` strength; victory modal "SIDE A WINS" in side colour;
-      log announces side eliminations; Rules panel section per mode
-- [ ] Server: `POST /api/games` accepts `mode` + `sides` with coverage
-      validation (every playable country exactly once, non-empty sides)
-- [ ] **Tests**: side-wipe victory, same-side refusal (player + AI + missile),
-      totals math, auto-balance fairness (both sides non-empty, Δ small),
-      e2e: SP battle create, MP battle create + join showing sides
-- [ ] Docs: README modes section, BACKLOG B8 → ✅
+- [x] Engine: `mode` + `sides` + `victoryShare` (10–90%, B8a) state,
+      `player.side` derived at create/join, `migrateSave` defaults,
+      `checkVictory` branches (Battle = side wipe → `winnerSide`, no
+      percentage/review) — action-tests61 green
+- [x] Same-side friendly fire off at engine level: `sameSide()` gates
+      `startAttackFor` AND `queueMissileFor` (AI inherits — it attacks
+      through the same functions); move rules unchanged (own countries only)
+- [x] Pure module `src/game/sides.js`: `totalsFromState/FromData`,
+      `strengthPct`, `autoBalance` (greedy by army value), `randomSplit`,
+      `validateSides` — tested in action-tests (balance ≤10% delta)
+- [x] **UX — mode selector**: `GameModeFields` shared by SP setup AND MP
+      create (Conquest/Battle cards + victory slider 10–90 %); Battle reveals
+      the side editor
+- [x] **UX — side editor** (`SideEditor.jsx`): two panels with live totals
+      (units per type, missiles, GDP), strength bar, country chips (click to
+      move), search-to-assign, Auto-balance / Reshuffle / Reset
+- [x] **UX — join screen**: read-only side cards (totals + strength +
+      seated commanders) above the country picker; seat side derived
+- [x] **UX — HUD/victory**: TopBar shows `Battle · Side A 56% vs Side B 44%`
+      (conquest uses the configurable share); VictoryModal "SIDE X WINS" in
+      side colour; neighbours show "Side X" instead of Attack (friendly fire
+      off in UI too); Rules panel has a per-mode section
+- [x] Server: `POST /api/games` accepts `mode` + `sides` + `victoryShare`
+      with coverage validation (every country exactly once, non-empty sides,
+      share bounds) — multiplayer-tests62 green; lobby/join/meta/persist
+      projections carry the mode
+- [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
+      + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
+      create/join/validation ✓, e2e-SP mode UI (41 checks), e2e-MP creates a
+      BATTLE game end-to-end (editor seed → invite → join side cards → HUD
+      meter → shared pause): **25/25**
+- [x] Docs: README "Two game modes" bullet, Rules panel mode section,
+      BACKLOG B8/B8a → ✅
 
 ## C. Code quality (from the audit)
 
-- [ ] **`src/game/engine.js` split** (1530 lines → `state.js` helpers + `arsenal.js`
-      missiles/production; dependency analysis done: no import cycles — `tick`
-      → arsenal → state → nothing)
+- [x] **`src/game/engine.js` split** — done: `state.js` (137 lines, leaf:
+      clone/logs/reports/pause/dates/sameSide/helpers), `arsenal.js` (~230:
+      launch, production, impact resolution), engine keeps tick/orders/
+      battles/economy (~1440). No cycles: engine → arsenal → state;
+      public API preserved via re-exports. Full suite green after the move
 - [x] JSDoc gaps **inside engine.js** — all22 written in house style
       (engine now has JSDoc on every export;19 more in other files by sweep)
 - [x] `src/game/geo.js` — inverted JSDoc above `isLandlocked` (fixed: asks landlocked)
@@ -98,10 +108,10 @@ Local suite (all must pass, exact expected results):
 - [ ] `npm test` → smoke `ALL CHECKS PASSED ✓` · battles `64 passed, 0 failed` ·
       wars `ALL HISTORICAL BATTLES WITHIN BAND ✓` (13 wars) · colours
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
-      `62 passed, 0 failed`
-- [ ] `node scripts/multiplayer-tests.mjs` → `43 passed, 0 failed` (grows with B8)
-- [ ] `node scripts/e2e.mjs` → `37 passed, 0 failed`, **zero console errors**
-- [ ] `node scripts/e2e-mp.mjs` → `21 passed, 0 failed`, zero console errors
+      `67 passed, 0 failed` · actions `61 passed, 0 failed`
+- [ ] `node scripts/multiplayer-tests.mjs` → `71 passed, 0 failed`
+- [ ] `node scripts/e2e.mjs` → `41 passed, 0 failed`, **zero console errors**
+- [ ] `node scripts/e2e-mp.mjs` → `29 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [ ] `npm run build` → clean (then re-check `dist/`: no `console.log`,
       no `debugger`)
@@ -112,16 +122,33 @@ Local suite (all must pass, exact expected results):
       invite link → second browser joins → country pick → orders → shared pause
       → time resumes when the last hold drops; Battle mode: editor feels right,
       totals update live, join screen shows sides
-- [ ] Screenshots refreshed if the UI changed (`docs/landing.png`,
-      `docs/gameplay.png`) — home must say HEGEMON, hero = map view
+- [x] Screenshots refreshed (`docs/landing.png` = new home, HEGEMON,
+      entry cards; `docs/gameplay.png` = live map)
+
+## G. Security audit — technical pass DONE (2026-12-16), review together pending
+
+Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
+
+- [x] `npm audit`0 vulnerabilities; XSS scan clean (no innerHTML/eval)
+- [x] Path traversal (`serveStatic` prefix), CSRF on every mutation
+      (auth + games + `/api/sync`), derived timing dummy (no enumeration)
+- [x] Rate limits: auth (pruning), actions90/min, state polls150/10s
+- [x] IDOR: seat required for state/actions, engine re-validates ownership
+- [x]64KB payload cap, action whitelist, autoPause key whitelist (no
+      state pollution), generic500s (real error stays in the server log)
+- [x] Secrets sweep clean; `server/db` + logs chmod600/700 on the server
+- [ ] **Walk through SECURITY.md together** (accepted risks: no TLS on the
+      demo, no CSP yet, availability) — user review
 
 ## F. User-requested — pending (newest first)
 
-- [ ] **Internal multiplayer chat** (spec: BACKLOG B9) — discrete, hideable
-      panel inside the match; discreet unread indicator (icon + count, no
-      popups); only for seated players; messages persisted with the room;
-      polished: slide-in panel, unread badge, "X is typing…", auto-scroll,
-      usable while paused, collapses to an icon on small screens
+- [x] **Internal multiplayer chat (B9)** — `ChatDock`: discrete fixed icon
+      with unread badge + typing ping, slide-in panel (auto-scroll, hover
+      timestamps, sender colours), input with1–200 char server-side rules
+      and rate limit (30/min), "X typing…" indicator, persisted with the room
+      (last100), seated-players-only read/write. Tests: multiplayer-tests
+      **71/71** (HTTP + CSRF +403 + typing), e2e-mp **29/29** (send → badge →
+      receive → reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion
@@ -129,10 +156,10 @@ Local suite (all must pass, exact expected results):
       selectors updated, contrast suite green. Screenshots: pending in §D
 - [x] **Home flow: pick entry first** — section 03 asks Single player /
       Multiplayer first, then shows only the matching form
-- [ ] **Game mode selection** (B8 UI + B8a): Conquest with a **configurable
-      victory %** (slider, default 50, stored in the game state, shown in the
-      HUD) vs **Battle** (two sides + the force-balancing editor from B8) —
-      see §B for the full breakdown
+- [x] **Game mode selection** (B8 + B8a): Conquest with configurable
+      victory % (slider 10–90, stored in state, drives the HUD meter) vs
+      Battle (two sides + force-balancing editor) — implemented, tested,
+      see §B
 - [x] **Home rankings section** (B11) — `GET /api/rankings` + Top players /
       Top countries / Matches tabs, medal ranks, win-rate bars, match detail
       sheets, top-10 + empty state, varied palette dots
@@ -150,8 +177,11 @@ Local suite (all must pass, exact expected results):
       the modal only ever shows battles YOU take part in (per-viewer
       filter, auto-pass pops only yours); others' battles live in their
       own queue + the War Room battle history
-- [ ] **In-game panel (match UI) redesign** — deferred: once the home is
-      redone, decide whether to restyle the sidebar/topbar panels
+- [x] **In-game panel (match UI) polish** — glass topbar (blur + inset
+      highlight), gradient victory meter with mono label, segmented tabs
+      with active pill, sidebar/card depth gradients, unit rows with hover
+      lift + tinted icon tiles, lighter logout. CSS-only: all e2e selectors
+      intact, computed styles verified, zero console errors
 
 ## E. Already verified (do not re-do, keep green)
 
