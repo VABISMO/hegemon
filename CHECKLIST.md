@@ -47,8 +47,22 @@ written. Split into: what still has to be **built**, what still has to be
 
 ### Pending (specs in BACKLOG.md)
 
-- [ ] **B2. Factions / sects** — real organizations per territory (data-backed
-      `factions` collection), chosen at start, bonuses (influence/income/espionage)
+- [x] **B2. Factions / sects** ✅ (2026-12-16, this batch) —
+      `src/data/factions.js`: **14 real organizations** with verified footprints
+      (258 entries,117/175 countries: Freemasonry, Sufi orders, Catholic orders,
+      Orthodox brotherhoods, rabbinic networks, sanghas, party families…);
+      `src/game/sects.js` (leaf): one bonus **by type**, gated by footprint AND
+      kind — religious **+15 % output**, esoteric **−10 % upgrades**, political
+      **−10 % recruiting** (only where the network operates); `createGame({sect})`
+      for the human pick + **AI seats auto-assigned** a real footprint faction
+      (deterministic hash), `addHuman` join choice, `migrateSave` backfills
+      `null` (old saves play without factions); pickers on SP/MP/join +
+      `SectCard` (blurb, footprint, bonus, match check); TerritoryPanel prices
+      computed through the SAME discount as the engine + `⚜` active chip;
+      Intel "Factions operating here" section with `yours` chip; Rules section.
+      Server validates `sect` (`400` unknown key) on create AND join.
+      Tests: `scripts/faction-tests.mjs` **48/48** (in `npm test`), MP-API +9,
+      e2e-SP +5 (picker/card), e2e-mp +2 (pickers present)
 - [ ] **B3. Trade-relations DB** — `trade_flows` from UN Comtrade / SIPRI / IEA
       with a per-country exports/imports tab
 - [ ] **B4. Alliance system** — proposals gated by trade path or sect path
@@ -80,7 +94,7 @@ written. Split into: what still has to be **built**, what still has to be
       with taken disabled, auth gate, idempotent rejoin
 - [x] **Pause UI**: banner "Paused by X — time resumes when nobody holds it",
       Space = my own hold, speeds release only my holds
-- [x] **MP e2e** `scripts/e2e-mp.mjs` → **31/31** (two browser contexts:
+- [x] **MP e2e** `scripts/e2e-mp.mjs` → **33/33** (two browser contexts:
       create → invite → join → shared tick → cross-client order → shared pause)
 - [x] README multiplayer section
 - [x] Viewer-aware colours (`setViewer`): own seat red, other humans palette
@@ -115,9 +129,9 @@ written. Split into: what still has to be **built**, what still has to be
       projections carry the mode
 - [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
       + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
-      create/join/validation ✓, e2e-SP mode UI (44 checks), e2e-MP creates a
+      create/join/validation ✓, e2e-SP mode UI (49 checks), e2e-MP creates a
       BATTLE game end-to-end (editor seed → invite → join side cards → HUD
-      meter → shared pause): **31/31**
+      meter → shared pause): **33/33**
 - [x] Docs: README "Two game modes" bullet, Rules panel mode section,
       BACKLOG B8/B8a → ✅
 
@@ -149,10 +163,10 @@ Local suite (all must pass, exact expected results):
       wars `ALL HISTORICAL BATTLES WITHIN BAND ✓` (13 wars) · colours
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
-      `40 passed, 0 failed`
-- [x] `node scripts/multiplayer-tests.mjs` → `76 passed, 0 failed`
-- [x] `node scripts/e2e.mjs` → `44 passed, 0 failed`, **zero console errors**
-- [x] `node scripts/e2e-mp.mjs` → `31 passed, 0 failed`, zero console errors
+      `40 passed, 0 failed` · factions `48 passed, 0 failed`
+- [x] `node scripts/multiplayer-tests.mjs` → `85 passed, 0 failed`
+- [x] `node scripts/e2e.mjs` → `49 passed, 0 failed`, **zero console errors**
+- [x] `node scripts/e2e-mp.mjs` → `33 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
       no `debugger`)
@@ -189,8 +203,8 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       timestamps, sender colours), input with1–200 char server-side rules
       and rate limit (30/min), "X typing…" indicator, persisted with the room
       (last100), seated-players-only read/write. Tests: multiplayer-tests
-      **76/76** (HTTP + CSRF +403 + typing + B1 handicap), e2e-mp **31/31**
-      (send → badge → receive → reply across two sessions)
+      **85/85** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions),
+      e2e-mp **33/33** (send → badge → receive → reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion

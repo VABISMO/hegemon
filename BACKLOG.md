@@ -1,6 +1,6 @@
 # HEGEMON — Backlog (post-v1)
 
-Features agreed with the user for **version 2**. v1 shipped (checklist62/62) → B1–B5 unblocked; B1 is implemented, B2–B5 in progress.
+Features agreed with the user for **version 2**. v1 shipped → B1–B5 unblocked; B1 ✅ and B2 ✅ implemented, B3–B5 in progress.
 
 ## B1. Choose your country at game start ✅ IMPLEMENTED (2026-12-16)
 
@@ -16,12 +16,34 @@ Features agreed with the user for **version 2**. v1 shipped (checklist62/62) →
 - **Tests**: `scripts/balance-tests.mjs` (40 checks, in `npm test`), smoke
   compensated-seat assertion, MP-API +5, e2e-SP +3, e2e-mp +2.
 
-## B2. Factions / sects (real organizations per territory)
-- At start, choose your **sect/faction** — real ones that actually exist in each territory, e.g.:
-  Freemasonry, Illuminati-style orders, Rabbinic networks, Arab religious orders (e.g. Sufi orders, Muslim Brotherhood-style),
-  Catholic orders, Orthodox brotherhoods, etc. **Must be grounded in real data** (where each one actually operates).
-- DB: `factions` collection → { name, type: 'esoteric'|'religious'|'political', territories: [...], colors, bonuses }.
-- Faction grants bonuses (e.g., cheaper influence, extra income in matching territories, espionage).
+## B2. Factions / sects (real organizations per territory) ✅ IMPLEMENTED (2026-12-16)
+
+- **Done**: `src/data/factions.js` — **14 real organizations** with curated,
+  verified footprints (`territories` = countries where each actually operates;
+  258 entries, 117/175 playable countries; types `esoteric`/`religious`/
+  `political`, colours + real-world blurbs). Chosen **at game start** in all
+  three pickers (SP setup `#faction`, MP create `#mp-faction`, join
+  `#join-faction`; `None` default = byte-identical for existing flows) with a
+  shared `SectCard` (blurb, footprint size, exact bonus, "bonus active here"
+  match check). **Bonuses by type, gated by footprint AND kind**
+  (`src/game/sects.js`): religious **+15 % output** in matching territories
+  (folded into the `computeIncome` base), esoteric **−10 % upgrade costs**
+  (`queueUpgradeFor`), political **−10 % recruitment costs**
+  (`queueRecruitFor`) — prices in the UI computed through the SAME
+  `discountedCost` as the engine, plus a `⚜` active chip on the territory.
+  AI seats get a **real footprint faction at creation** (deterministic hash —
+  no randomness, client/server agree) so the B4 same-sect path has data for
+  everyone; joiners replace their seat's faction via `addHuman(…, sect)`;
+  `migrateSave` backfills `sect: null` (old saves play without factions).
+  Server validates the key on create **and** join (`400 Unknown faction.`).
+  Transparency: start/join log lines, Intel dossier section "Factions operating
+  here (real footprint)" with a `yours` chip, Rules section.
+- **Note**: "espionage" from the original examples is deferred (no such system
+  yet); the two other example bonuses are implemented as the upgrade/recruit
+  discounts above.
+- **Tests**: `scripts/faction-tests.mjs` (48 checks, in `npm test`), MP-API +9,
+  e2e-SP +5, e2e-mp +2.
+
 
 ## B3. Trade-relations database ("who sells what to whom")
 - DB: `trade_flows` → { seller, buyer, goods, value_usd, year, source }.

@@ -8,6 +8,8 @@ import { Icon } from '../ui/Icons.jsx'
 import { mpListGames, mpCreateGame, inviteUrl } from '../mp/api.js'
 import GameModeFields from './GameModeFields.jsx'
 import BalanceBadge from './BalanceBadge.jsx'
+import SectCard from './SectCard.jsx'
+import { FACTIONS, FACTION_TYPES } from '../data/factions.js'
 
 const DIFFICULTIES = [
   { key: 'easy', label: 'Easy — passive neighbours' },
@@ -59,7 +61,7 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
   const [mode, setMode] = useState('conquest')
   const [victoryShare, setVictoryShare] = useState(0.5)
   const [sides, setSides] = useState(null)
-  const [form, setForm] = useState({ name: '', isPublic: true, difficulty: 'normal', country: '' })
+  const [form, setForm] = useState({ name: '', isPublic: true, difficulty: 'normal', country: '', sect: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [created, setCreated] = useState(null) // { token } → invite modal
@@ -216,6 +218,31 @@ export default function MultiplayerLobby({ countries, auth, onOpenAuth }) {
             </select>
             {/* B1: fair-play handicap notice for super-power picks */}
             <BalanceBadge country={form.country} rows={countries} />
+          </div>
+
+          {/* B2 faction: real organisations, one bonus where they operate */}
+          <div className="form-field" style={{ padding: '0 16px' }}>
+            <label htmlFor="mp-faction">
+              <span className="step-n">5</span> Your faction (optional)
+            </label>
+            <select
+              id="mp-faction"
+              className="select"
+              value={form.sect}
+              onChange={(e) => set('sect', e.target.value)}
+            >
+              <option value="">None — you stand alone</option>
+              {Object.entries(FACTION_TYPES).map(([type, meta]) => (
+                <optgroup key={type} label={meta.name}>
+                  {FACTIONS.filter((f) => f.type === type).map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <SectCard sect={form.sect} country={form.country} />
           </div>
 
           {error && <div className="banner-error" style={{ margin: '0 16px' }}>{error}</div>}

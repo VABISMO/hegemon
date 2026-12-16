@@ -186,10 +186,17 @@ export async function createMultiGame(opts, user) {
     }
   }
 
+  // faction (B2): optional real organisation — unknown keys are rejected
+  let sect = null
+  if (opts.sect !== undefined && opts.sect !== null && opts.sect !== '') {
+    sect = E.normalizeSect(opts.sect)
+    if (!sect) throw badRequest('Unknown faction.')
+  }
+
   const data = await gameData()
-  const state = E.createGame({ country, difficulty, data, mode, sides, victoryShare })
+  const state = E.createGame({ country, difficulty, data, mode, sides, victoryShare, sect })
   const token = randomBytes(9).toString('base64url')
-  const seat = { userId: user.id, playerName: user.name, country }
+  const seat = { userId: user.id, playerName: user.name, country, sect }
   const room = {
     token,
     meta: {
@@ -223,9 +230,10 @@ export async function createMultiGame(opts, user) {
  * @param {string} token
  * @param {{id: string, name: string}} user
  * @param {string} country
+ * @param {string} [sect] faction key chosen by the joiner (or none)
  * @returns {Promise<{playerId: number, state: object, rev: number}>}
  */
-export async function joinMultiGame(token, user, country) {
+export async function joinMultiGame(token, user, country, sect = null) {
   const E = await loadEngine()
   const room = await getRoom(token)
   if (!room) throw notFound('Game not found.')
@@ -237,11 +245,17 @@ export async function joinMultiGame(token, user, country) {
   if (room.state.winner !== null) throw badRequest('That war is already over.')
   const taken = room.meta.players.some((p) => p.country === country)
   if (taken) throw conflict('That country is already taken.')
-  const next = E.addHuman(room.state, country)
+  // faction (B2): optional real organisation — unknown keys are rejected
+  let joinedSect = null
+  if (sect !== undefined && sect !== null && sect !== '') {
+    joinedSect = E.normalizeSect(sect)
+    if (!joinedSect) throw badRequest('Unknown faction.')
+  }
+  const next = E.addHuman(room.state, country, joinedSect)
   if (next === room.state) throw badRequest('Pick a valid country.')
 
   room.state = next
-  room.meta.players.push({ userId: user.id, playerName: user.name, country })
+  room.meta.players.push({ userId: user.id, playerName: user.name, country, sect: joinedSect })
   room.rev += 1
   room.dirty = true
   await persist(room)

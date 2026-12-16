@@ -25,6 +25,12 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   garrisons**: picking a giant is a handicap, not a free win. The SP, MP and join pickers
   show a ⚖ BALANCE badge when a super-power is selected; the other 171 nations — and
   every AI — start at their exact real figures.
+- **Factions & orders (⚜)** — join one of **14 real organizations** at game start
+  (Freemasonry, Sufi orders, Catholic orders, Orthodox brotherhoods, rabbinic networks,
+  sanghas, party families…) whose footprints are grounded in where they actually operate
+  (117 of 175 countries). One bonus by type, active only on its ground: faith networks
+  **+15 % output**, esoteric orders **−10 % upgrades**, political movements **−10 %
+  recruiting**. AI nations already belong to one; every dossier lists who operates there.
 - **Continuous movement** — land borders plus **sea crossings** (Risk-style maritime hops)
   keep islands and opposite coasts connected; every march is a real route that burns
   logistics.
@@ -192,7 +198,7 @@ reachable, otherwise a local JSON file — same interface. Full source tables:
 ## Testing — validated against real history, in CI
 
 ```bash
-npm test              # smoke + battles + wars + colours + missiles + actions + balance
+npm test              # smoke + battles + wars + colours + missiles + actions + balance + factions
 npm run test:e2e      # full browser test, single player (Chromium)
 npm run test:e2e:mp   # multiplayer browser test — two isolated sessions
 ```
@@ -233,11 +239,14 @@ predicted duration lands within ±2.5× of history:
 - `test:balance` — 40 checks for balanced starts: super-power tier ranking (exactly
   4 of 175), garrison scaling maths, createGame/addHuman hooks, and the contract
   that an ordinary pick starts byte-identical to the real garrisons.
+- `test:factions` — 48 checks for B2: footprint data integrity (every territory
+  playable), type/footprint/kind gates on all three bonuses, exact discounted costs,
+  AI auto-assignment, join/migration paths.
 - `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` — 44 checks in real Chromium: entry choice, ⚖ balance badge, mode picker + victory slider,
+- `test:e2e` — 49 checks in real Chromium: entry choice, ⚖ balance badge, ⚜ faction picker + card, mode picker + victory slider,
   landing, mandatory auth, guided tour, refresh persistence, map, tooltips, recruitment,
   intel, data layers, time controls, attack dialog (missiles + no-scroll). Zero console errors.
-- `test:e2e:mp` — 31 checks across **two isolated browser sessions**: creates a **Battle**
+- `test:e2e:mp` — 33 checks across **two isolated browser sessions**: creates a **Battle**
   game end-to-end (side editor → invite link → join with side cards → HUD meter), shared
   world tick, cross-client order sync, shared pause, chat round-trip (badge → receive →
   reply). Zero console errors. Both e2e suites clean up their test accounts so the

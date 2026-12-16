@@ -146,6 +146,7 @@ try {
   ok(r.json.playerId === r.json.state.humanId, 'host seat is the engine human id')
   ok(r.json.state.players[r.json.playerId]?.name === 'France', 'host controls France')
   ok(r.json.state.players[r.json.playerId]?.handicap === undefined, 'France (rank #9) starts without handicap')
+  ok(r.json.state.players[r.json.playerId]?.sect === null, 'host without a faction starts as none (B2)')
 
   // B1 balance: the same rule runs server-side for super-power hosts
   r = await api('POST', '/api/games', {
@@ -161,6 +162,21 @@ try {
   ok(Object.values(usaArmy).every((v) => Number.isInteger(v) && v >= 0) &&
      Object.values(usaArmy).reduce((a, b) => a + b, 0) >= 1,
     'handicapped host garrison: integers ≥ 0, never empty')
+
+  // B2 faction: chosen at MP create, validated server-side
+  r = await api('POST', '/api/games', {
+    body: { name: 'Sect War', public: false, difficulty: 'normal', country: 'France', sect: 'freemasonry' },
+    profile: 'A',
+  })
+  ok(r.status === 201, 'A creates a private game with a faction')
+  ok(r.json.state.players[r.json.playerId]?.sect === 'freemasonry', 'chosen faction reaches the host seat')
+  ok(r.json.state.log.some((l) => /You join the Freemasonry/.test(l.text)), 'start log announces the faction')
+
+  r = await api('POST', '/api/games', {
+    body: { name: 'Bad Sect', public: false, difficulty: 'normal', country: 'France', sect: 'illuminati' },
+    profile: 'A',
+  })
+  ok(r.status === 400, `unknown faction rejected at create (${r.status})`)
 
   r = await api('POST', '/api/games', {
     body: { name: 'Secret War', public: false, difficulty: 'normal', country: 'Japan' },
@@ -239,13 +255,20 @@ try {
   r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Narnia' }, profile: 'B' })
   ok(r.status === 400, 'B cannot take a country that does not exist')
 
-  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Germany' }, profile: 'B' })
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Germany', sect: 'orthodox-brotherhoods' }, profile: 'B' })
   ok(r.status === 200 && r.json.playerId !== undefined, 'B joins with Germany')
   const aId = (await api('GET', `/api/games/${token}`, { profile: 'A' })).json.seated
   const bId = r.json.playerId
   ok(aId !== bId && bId !== null, 'A and B hold different player ids')
   const bCountry = r.json.state.players[bId].name
   ok(bCountry === 'Germany', "B's seat is Germany")
+  ok(r.json.state.players[bId].sect === 'orthodox-brotherhoods', 'joiner faction reaches the seat (B2)')
+  ok(r.json.state.log.some((l) => /Germany joins as the Orthodox brotherhoods/.test(l.text)),
+    'join log announces the faction')
+
+  r = await api('POST', `/api/games/${token}/join`, { body: { country: 'Belgium', sect: 'illuminati' }, profile: 'C' })
+  ok(r.status === 400, `unknown faction rejected at join (${r.status})`)
+  ok(!r.json.state, 'rejected join returns no state')
 
   // ---------- state polling ----------
   console.log('\n— state polling —')

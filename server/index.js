@@ -263,6 +263,8 @@ const server = http.createServer(async (req, res) => {
               mode: body.mode,
               sides: body.sides,
               victoryShare: body.victoryShare,
+              // faction (B2): optional, validated inside createMultiGame
+              sect: body.sect,
             },
             user
           )
@@ -289,7 +291,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req)
         if (!body) return json(400, { error: 'Invalid JSON body' })
         try {
-          return jsonBig(200, await joinMultiGame(token, user, body.country))
+          return jsonBig(200, await joinMultiGame(token, user, body.country, body.sect))
         } catch (e) {
           return gameErr(e)
         }

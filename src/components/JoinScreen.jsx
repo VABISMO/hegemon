@@ -11,11 +11,14 @@ import { playerColor } from '../ui/colors.js'
 import { mpJoinGame } from '../mp/api.js'
 import { totalsFromData, strengthPct } from '../game/sides.js'
 import BalanceBadge from './BalanceBadge.jsx'
+import SectCard from './SectCard.jsx'
+import { FACTIONS, FACTION_TYPES } from '../data/factions.js'
 
 export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onLeave }) {
   const countries = data?.countries || []
   const taken = useMemo(() => new Set(meta.taken || []), [meta])
   const [pick, setPick] = useState('')
+  const [pickSect, setPickSect] = useState('') // B2 faction ('' = none)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -36,7 +39,7 @@ export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onL
     setBusy(true)
     setError(null)
     try {
-      const r = await mpJoinGame(meta.token, pick)
+      const r = await mpJoinGame(meta.token, pick, pickSect)
       onJoined(r)
     } catch (e) {
       setError(e?.message || 'Could not join the game.')
@@ -149,6 +152,30 @@ export default function JoinScreen({ meta, data, auth, onOpenAuth, onJoined, onL
                   Occupied nations are disabled — whoever holds a country commands it until the
                   end of the war.
                 </span>
+              </div>
+
+              {/* B2 faction: optional, bonus only where the network operates */}
+              <div className="form-field mt8">
+                <label htmlFor="join-faction">Your faction (optional)</label>
+                <select
+                  id="join-faction"
+                  className="select"
+                  value={pickSect}
+                  onChange={(e) => setPickSect(e.target.value)}
+                  disabled={full}
+                >
+                  <option value="">None — you stand alone</option>
+                  {Object.entries(FACTION_TYPES).map(([type, meta]) => (
+                    <optgroup key={type} label={meta.name}>
+                      {FACTIONS.filter((f) => f.type === type).map((f) => (
+                        <option key={f.key} value={f.key}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <SectCard sect={pickSect} country={pick} />
               </div>
 
               {seated.length > 0 && (

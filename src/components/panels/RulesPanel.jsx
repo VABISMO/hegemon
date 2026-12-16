@@ -4,6 +4,7 @@ import { UNIT_LIST } from '../../game/units.js'
 import { TRAINING_DAYS, UPGRADE_DAYS, UPGRADES, MARKET_PRICES, VICTORY_SHARE } from '../../game/config.js'
 import { PLAYABLE_NAMES } from '../../game/geo.js'
 import { SUPERPOWER_TOP } from '../../game/balance.js'
+import { FACTIONS } from '../../data/factions.js'
 
 const MODE_RULES = {
   conquest: {
@@ -51,6 +52,27 @@ export default function RulesPanel({ mode = 'conquest' }) {
             The pickers show a <b>⚖ BALANCE</b> badge when a super-power is selected, so nobody starts a giant by
             accident. The other {PLAYABLE_NAMES.length - SUPERPOWER_TOP} nations — and every AI — start exactly at their
             real figures.
+          </span>
+        </div>
+      </section>
+
+      <section>
+        <div className="panel-title">
+          <Icon name="eye" size={14} /> Factions &amp; orders — pick your network
+        </div>
+        <div className="card mt8 small dim" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <span>
+            {FACTIONS.length} <b className="info">real organizations</b> with footprints grounded in
+            where they actually operate — Freemasonry, Sufi orders, Catholic orders, Orthodox
+            brotherhoods, rabbinic networks, sanghas, party families and more. Choose one when you
+            start (SP, MP create or join), or stand alone — none is the default.
+          </span>
+          <span>
+            One bonus by type, active only on its ground:{' '}
+            <b className="ok">faith networks +15 % output</b> ·{' '}
+            <b className="info">esoteric orders −10 % upgrades</b> ·{' '}
+            <b className="warn">political movements −10 % recruiting</b>. AI nations already belong
+            to one; any country's intel lists who operates there.
           </span>
         </div>
       </section>
