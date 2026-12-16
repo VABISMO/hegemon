@@ -463,6 +463,17 @@ try {
   })
   ok(r.status === 400, `propose without terms →400 (${r.status})`)
 
+  // ---------- B5: seeded trade-flows endpoint (public, like /api/countries) ----------
+  console.log('\n— trade flows (B5) —')
+  r = await api('GET', '/api/trade-flows')
+  ok(r.status === 200 && Array.isArray(r.json.flows) && r.json.count > 0 &&
+    ['seller', 'buyer', 'goods', 'value_usd', 'year', 'source'].every((k) => k in (r.json.flows[0] || {})),
+    `GET /api/trade-flows serves schema rows (${r.json?.count})`)
+  r = await api('GET', '/api/trade-flows?country=France')
+  ok(r.status === 200 && r.json.flows.length > 0 &&
+    r.json.flows.every((f) => f.seller === 'France' || f.buyer === 'France'),
+    'country filter returns only that nation’s flows')
+
   // ---------- rate limit (last: it blocks the profile for a minute) ----------
   console.log('\n— rate limit —')
   let limited = false

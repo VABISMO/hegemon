@@ -7,7 +7,7 @@ import {
 } from '../game/geo.js'
 import { armyCount, UNITS, UNIT_KEYS } from '../game/units.js'
 import { RESOURCES, RESOURCE_KEYS, RESOURCE_MAP, countryIncome, milPower } from '../game/formulas.js'
-import { formatDate, territoryCounts } from '../game/engine.js'
+import { formatDate, territoryCounts, areAllied } from '../game/engine.js'
 import { SPEEDS } from '../game/config.js'
 import { Icon } from '../ui/Icons.jsx'
 import { fmt } from '../ui/bits.jsx'
@@ -22,6 +22,7 @@ const NEUTRAL_FILL = '#2a3348'
 // module-local (not exported: an export here would break Fast Refresh)
 const LAYERS = [
   { key: 'owner', label: 'Ownership' },
+  { key: 'allies', label: '🤝 My alliances' },
   { key: 'military', label: '⚔ Military power', get: (t) => milPower(t.data) },
   ...RESOURCE_KEYS.map((k) => {
     const R = RESOURCES.find((x) => x.key === k)
@@ -313,6 +314,13 @@ export default function WorldMap({ game, human, ui, setUi, dispatch, multi }) {
     const tt = game.territories[name]
     if (!tt) return NEUTRAL_FILL
     if (layer === 'owner') return tt.owner === null ? NEUTRAL_FILL : territoryColor(game, tt)
+    // B5: my alliances at a glance — my land keeps its colour, pact
+    // partners glow green, everyone else dims
+    if (layer === 'allies') {
+      if (tt.owner === null) return NEUTRAL_FILL
+      if (human && tt.owner === human.id) return territoryColor(game, tt)
+      return areAllied(game, human?.id, tt.owner) ? '#34d399' : '#172033'
+    }
     const max = meta.maxes[layer] || 1
     const v = layerDef.get ? layerDef.get(tt) || 0 : 0
     if (v <= 0) return '#141b2c'
@@ -358,6 +366,9 @@ export default function WorldMap({ game, human, ui, setUi, dispatch, multi }) {
             const count = armyCount(terr.army)
             const pip = pendingByTerr[name] || 0
             const hostBases = basesIn(name).length
+            // B5: my alliance pacts show as a badge on the partner's land
+            const alliedHere =
+              terr.owner !== null && human && areAllied(game, human.id, terr.owner)
             const m = meta.out[name] || { top: [], units: [] }
 
             // composition pills: always when the stack is mixed / motorized, or zoomed in
@@ -442,6 +453,14 @@ export default function WorldMap({ game, human, ui, setUi, dispatch, multi }) {
                     <text className="army-badge__text" fontSize="8.5" fill="#f5a524" y="0.5">
                       {pip}
                     </text>
+                  </g>
+                )}
+
+                {alliedHere && (
+                  <g transform={`translate(${visible ? -11 : -7},${visible ? -11 : -7})`}>
+                    <title>Allied with you — non-aggression</title>
+                    <circle r="6.5" fill="#0d1626" stroke="#34d399" strokeWidth="1.4" />
+                    <Icon name="link" size={9} x={-4.5} y={-4.5} style={{ color: '#34d399' }} />
                   </g>
                 )}
 
@@ -532,6 +551,7 @@ export default function WorldMap({ game, human, ui, setUi, dispatch, multi }) {
             <span>Power</span>
             <b style={{ color: hoverT.owner === null ? NEUTRAL_COLOR : territoryColor(game, hoverT) }}>
               {hoverT.owner === null ? 'Neutral' : game.players[hoverT.owner].name}
+              {hoverT.owner !== null && human && areAllied(game, human.id, hoverT.owner) ? ' · 🤝 allied' : ''}
             </b>
           </div>
           <div className="map-tooltip__row">

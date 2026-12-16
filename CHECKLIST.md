@@ -107,8 +107,25 @@ written. Split into: what still has to be **built**, what still has to be
       Tests: `scripts/diplomacy-tests.mjs` **59/59** (in `npm test`),
       MP-API +9 (over-the-wire propose/respond/break), e2e-SP +6 (full flow:
       propose → pact chip → break → locked path)
-- [ ] **B5. Supporting work** — data seeding scripts, diplomacy log + alliance
-      badges on the map, save/load of diplomacy state
+- [x] **B5. Supporting work** ✅ (2026-12-16, this batch) —
+      **Seeding**: `buildTradeFlows(rows)` in the B3 model (one flat list of
+      schema rows for the whole dataset) wired into the **weekly sync**
+      (`server/sync.js` regenerates the `trade_flows` collection after every
+      country refresh and records `meta.tradeFlows`); generic store facade
+      (`allOf`/`replaceAllOf`) + public **`GET /api/trade-flows`** (serves
+      the seeded collection, derives on the fly when the store is cold,
+      `?country=` filters to one nation's rows).
+      **Alliance badges on the map**: new **`🤝 My alliances` layer** (my
+      land keeps its colour, pact partners glow green, everyone else dims),
+      a **🤝 badge on every partner's army marker** (title "Allied with
+      you — non-aggression") and `· 🤝 allied` in the hover tooltip.
+      **Diplomacy log** and **save/load of diplomacy state** shipped with B4
+      (ledger in the Intel section + Activity filter; state rides saves with
+      `migrateSave` backfill — both verified here explicitly).
+      Tests: `tradeflows` +7 (**39/39** — seed shape, isolated JSON-store
+      roundtrip, and a REAL `runSync` seeding1418 rows + meta), MP-API +2
+      (endpoint + country filter), e2e +3 (layer option, glowing partner,
+      map badge)
 
 ## A. Multiplayer (B7) — ✅ DONE (PR #2 merged)
 
@@ -168,7 +185,7 @@ written. Split into: what still has to be **built**, what still has to be
       projections carry the mode
 - [x] **Tests**: side-wipe victory ✓, same-side refusal ✓ (ground + missile
       + UI chips + strikeOptions), totals/balance/validate ✓, HTTP
-      create/join/validation ✓, e2e-SP mode UI (56 checks), e2e-MP creates a
+      create/join/validation ✓, e2e-SP mode UI (59 checks), e2e-MP creates a
       BATTLE game end-to-end (editor seed → invite → join side cards → HUD
       meter → shared pause): **33/33**
 - [x] Docs: README "Two game modes" bullet, Rules panel mode section,
@@ -203,9 +220,9 @@ Local suite (all must pass, exact expected results):
       `ALL COLOURS DISTINGUISHABLE UNDER CVD ✓` (402) · missiles
       `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
       `40 passed, 0 failed` · factions `48 passed, 0 failed` · tradeflows
-      `32 passed, 0 failed` · diplomacy `59 passed, 0 failed`
-- [x] `node scripts/multiplayer-tests.mjs` → `94 passed, 0 failed`
-- [x] `node scripts/e2e.mjs` → `56 passed, 0 failed`, **zero console errors**
+      `39 passed, 0 failed` · diplomacy `59 passed, 0 failed`
+- [x] `node scripts/multiplayer-tests.mjs` → `96 passed, 0 failed`
+- [x] `node scripts/e2e.mjs` → `59 passed, 0 failed`, **zero console errors**
 - [x] `node scripts/e2e-mp.mjs` → `33 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
 - [x] `npm run build` → clean (then re-check `dist/`: no `console.log`,
@@ -243,9 +260,9 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       timestamps, sender colours), input with1–200 char server-side rules
       and rate limit (30/min), "X typing…" indicator, persisted with the room
       (last100), seated-players-only read/write. Tests: multiplayer-tests
-      **94/94** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions +
-      B4 alliances over the wire), e2e-mp **33/33** (send → badge → receive →
-      reply across two sessions)
+      **96/96** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions +
+      B4 alliances over the wire + B5 endpoint), e2e-mp **33/33** (send →
+      badge → receive → reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion

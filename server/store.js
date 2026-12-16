@@ -212,6 +212,22 @@ export async function getAllCountries() {
   return store.all('countries')
 }
 
+/**
+ * Load ANY collection through the facade (B5: `trade_flows`, …).
+ * Backends map kinds generically — one JSON file per kind, or one
+ * Mongo collection per kind.
+ * @param {string} kind collection name
+ * @returns {Promise<object[]>} documents ([] when missing)
+ */
+export async function allOf(kind) {
+  return store.all(kind)
+}
+
+/** Replace ANY collection wholesale through the facade (seeding). */
+export async function replaceAllOf(kind, docs) {
+  return store.replaceAll(kind, docs)
+}
+
 /** Replace the whole country collection (seed / rebuild). */
 export async function replaceAllCountries(countries) {
   await store.replaceAll('countries', countries)

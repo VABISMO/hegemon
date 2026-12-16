@@ -6,7 +6,8 @@
 //
 //   npm run data:sync
 // ============================================================
-import { initStore, getAllCountries, upsertCountries, getMeta, setMeta, storeMode } from './store.js'
+import { initStore, getAllCountries, upsertCountries, getMeta, setMeta, storeMode, replaceAllOf } from './store.js'
+import { buildTradeFlows } from '../src/game/tradeflows.js'
 import { SNAPSHOT } from '../src/data/index.js'
 
 const WB_BASE = 'https://api.worldbank.org/v2'
@@ -233,6 +234,13 @@ export async function runSync({ verbose = true } = {}) {
       { field: 'naval', source: 'IISS Military Balance snapshot', unit: 'ships', live: false },
     ],
   }
+  // B5: regenerate the trade_flows collection with the same weekly
+  // cadence (Comtrade/DOTS shares × direction totals, SIPRI arms)
+  const flowRows = buildTradeFlows(await getAllCountries())
+  await replaceAllOf('trade_flows', flowRows)
+  meta.tradeFlows = flowRows.length
+  log.push(`trade flows seeded: ${flowRows.length} rows (trade_flows)`)
+
   const prev = await getMeta()
   await setMeta({ ...meta, history: [...(prev.history || []).slice(-19), { at: meta.syncedAt, live: liveOk }] })
 

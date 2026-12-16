@@ -12,7 +12,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
-import { initStore, getAllCountries, replaceAllCountries, getMeta, storeMode, closeStore } from './store.js'
+import { initStore, getAllCountries, replaceAllCountries, getMeta, storeMode, closeStore, allOf } from './store.js'
+import { buildTradeFlows } from '../src/game/tradeflows.js'
 import { runSync } from './sync.js'
 import { handleAuth, currentUser, sameOrigin, hasCsrfHeader } from './auth.js'
 import {
@@ -218,6 +219,19 @@ const server = http.createServer(async (req, res) => {
         providers: meta.providers || [],
         countries,
       })
+    }
+
+    // B5: the seeded trade_flows collection (schema per BACKLOG) — public
+    // like /api/countries; derived on the fly when the store is still cold
+    if (pathname === '/api/trade-flows') {
+      await ensureSeeded()
+      let flows = await allOf('trade_flows')
+      if (!Array.isArray(flows) || !flows.length) {
+        flows = buildTradeFlows(await getAllCountries())
+      }
+      const country = new URL(req.url, 'http://localhost').searchParams.get('country')
+      if (country) flows = flows.filter((f) => f.seller === country || f.buyer === country)
+      return json(200, { count: flows.length, country: country || null, flows })
     }
 
     if (pathname === '/api/sync' && req.method === 'POST') {
