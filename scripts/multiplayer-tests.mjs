@@ -69,7 +69,7 @@ async function api(method, url, { body, profile, csrf = true } = {}) {
   } catch {
     /* empty body */
   }
-  return { status: res.status, json }
+  return { status: res.status, json, headers: res.headers }
 }
 
 // ---- server lifecycle ----
@@ -473,6 +473,16 @@ try {
   ok(r.status === 200 && r.json.flows.length > 0 &&
     r.json.flows.every((f) => f.seller === 'France' || f.buyer === 'France'),
     'country filter returns only that nation’s flows')
+
+  // ---------- security headers (B-SEC: CSP) ----------
+  console.log('\n— security headers —')
+  r = await api('GET', '/api/countries')
+  const csp = r.headers.get('content-security-policy') || ''
+  ok(r.status === 200 && csp.includes("default-src 'self'") && csp.includes("script-src 'self'") &&
+    !/script-src[^;]*unsafe-inline/.test(csp),
+    'CSP present with a strict script-src (no unsafe-inline)', csp.slice(0, 90))
+  ok((r.headers.get('permissions-policy') || '').includes('camera=()'),
+    'Permissions-Policy present (camera/mic/geo denied)')
 
   // ---------- rate limit (last: it blocks the profile for a minute) ----------
   console.log('\n— rate limit —')

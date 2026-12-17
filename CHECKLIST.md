@@ -221,7 +221,7 @@ Local suite (all must pass, exact expected results):
       `67 passed, 0 failed` · actions `61 passed, 0 failed` · balance
       `40 passed, 0 failed` · factions `48 passed, 0 failed` · tradeflows
       `39 passed, 0 failed` · diplomacy `59 passed, 0 failed`
-- [x] `node scripts/multiplayer-tests.mjs` → `96 passed, 0 failed`
+- [x] `node scripts/multiplayer-tests.mjs` → `98 passed, 0 failed`
 - [x] `node scripts/e2e.mjs` → `59 passed, 0 failed`, **zero console errors**
 - [x] `node scripts/e2e-mp.mjs` → `33 passed, 0 failed`, zero console errors
       (both e2e suites self-clean their test accounts)
@@ -253,6 +253,20 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       table + accepted risks: no TLS on the demo, no CSP yet, availability);
       user acknowledged ("ok, sigue con lo que falte")
 
+## I. CSP & security headers — round2 ✅ (2026-12-17)
+
+- [x] `Content-Security-Policy` on **every** server response (HTML/static/JSON):
+      strict `script-src 'self'` (no inline, no eval; Google GIS script as the
+      single documented allowlist), `style-src` whitelisting React's inline
+      style objects + Google Fonts, `frame-ancestors 'none'`,
+      `base-uri/form-action/object-src` locked down
+- [x] `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
+- [x] MP-API asserts both headers (CI enforces presence on every push)
+- [x] Full browser session against the production stack (server + `dist/`):
+      map, all panels, auth modal, map layers → **zero CSP violations**
+- [x] SECURITY.md rewritten: CSP moved OUT of accepted risks into the
+      implemented policy section (with allowlist rationale + residuals)
+
 ## F. User-requested — pending (newest first)
 
 - [x] **Internal multiplayer chat (B9)** — `ChatDock`: discrete fixed icon
@@ -260,9 +274,9 @@ Full report in [SECURITY.md](./SECURITY.md) —15 findings, all closed:
       timestamps, sender colours), input with1–200 char server-side rules
       and rate limit (30/min), "X typing…" indicator, persisted with the room
       (last100), seated-players-only read/write. Tests: multiplayer-tests
-      **96/96** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions +
-      B4 alliances over the wire + B5 endpoint), e2e-mp **33/33** (send →
-      badge → receive → reply across two sessions)
+      **98/98** (HTTP + CSRF +403 + typing + B1 handicap + B2 factions +
+      B4 alliances over the wire + B5 endpoint + security headers), e2e-mp
+      **33/33** (send → badge → receive → reply across two sessions)
 - [x] **Home redesign — "Apple/shadcn grade"** (B10) — sticky glass nav, hero
       with rotating globe, feature carousel with SVG scenes, illustrated &
       clickable How it works, auth modal rebuild, scroll-reveal (reduced-motion
