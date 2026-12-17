@@ -125,6 +125,30 @@ const MIME = {
   '.map': 'application/json',
 }
 
+// ------------------------------------------------------------
+// Security headers on every server response (B-SEC: CSP).
+//
+//   script-src stays STRICT (self only — Google's GIS script is the
+//   single allowlisted exception, loaded only when GOOGLE_CLIENT_ID
+//   is configured); style-src whitelists React's inline style
+//   objects ('unsafe-inline' — style attributes are not an XSS
+//   execution channel) and Google Fonts; fonts come from gstatic.
+//   Everything else defaults to same-origin. Harmless on JSON,
+//   enforced on documents and static assets.
+// ------------------------------------------------------------
+const SEC_HEADERS = {
+  'content-security-policy':
+    "default-src 'self'; " +
+    "script-src 'self' https://accounts.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "img-src 'self' data:; " +
+    "font-src 'self' data: https://fonts.gstatic.com; " +
+    "connect-src 'self' https://accounts.google.com; " +
+    "frame-src https://accounts.google.com; " +
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+}
+
 async function serveStatic(req, res, pathname) {
   let file = path.join(DIST, pathname === '/' ? 'index.html' : pathname)
   // must be strictly inside DIST (a bare startsWith would also accept
@@ -134,14 +158,14 @@ async function serveStatic(req, res, pathname) {
     const stat = await fs.stat(file)
     if (stat.isDirectory()) file = path.join(file, 'index.html')
     const body = await fs.readFile(file)
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' })
+    res.writeHead(200, { ...SEC_HEADERS, 'content-type': MIME[path.extname(file)] || 'application/octet-stream' })
     res.end(body)
     return true
   } catch {
     // SPA fallback
     try {
       const body = await fs.readFile(path.join(DIST, 'index.html'))
-      res.writeHead(200, { 'content-type': MIME['.html'] })
+      res.writeHead(200, { ...SEC_HEADERS, 'content-type': MIME['.html'] })
       res.end(body)
       return true
     } catch {
@@ -155,6 +179,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname
 
   const HEADERS = {
+    ...SEC_HEADERS,
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',

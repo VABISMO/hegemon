@@ -76,6 +76,10 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   The AI proposes monthly by the same rules — emergent sect/trade blocs included —
   and its proposals wait in the Intel tab for Accept/Decline. The map gets a
   **🤝 My alliances layer** plus partner badges and tooltips.
+- **Security** — strict **Content-Security-Policy** on every response (no inline
+  scripts, no eval), `Permissions-Policy` denying camera/mic/geo/payment, CSRF +
+  origin checks on every mutation, per-actor rate limits, HttpOnly sessions.
+  Full audit and policy rationale in [SECURITY.md](./SECURITY.md).
 - **Live data** — the data API pulls World Bank indicators weekly (population, GDP, cereal,
   fisheries, water, military) into **MongoDB**, falling back to a bundled snapshot offline.
 - **Accounts** — email/password (scrypt-hashed) or Google Sign-In; sessions are HttpOnly
