@@ -7,7 +7,7 @@
      accent text on dark   ≥ 7:1   (--accent)
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Press+Start+2P&display=swap');
 
 :root {
   --bg: #0a101c;
@@ -2199,3 +2199,192 @@ html, body {
   background: linear-gradient(90deg, var(--info), #7dd3fc);
 }
 .trade-flow__val { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ============================================================
+   PIXEL THEME — `html[data-theme="pixel"]` (B-PIXEL)
+   Minecraft-inspired, zero-license assets: Press Start2P via the
+   Google import above (CSP already allows those origins) + our own
+  32×32 tiles from scripts/gen-pixel-textures.mjs.
+   Rules: square everything (blanket radius0), hard2px bevels,
+   textured surfaces via multiply-blend (text stays readable),
+   map SVG untouched (accessibility + CVD contract), owner palette
+   (--p0..p3) untouched.
+   ============================================================ */
+html[data-theme='pixel'] {
+  --bg: #14110d;
+  --bg-2: #191510;
+  --panel: #211c15;
+  --panel-2: #2a231a;
+  --panel-3: #332a1f;
+  --line: #4c4030;
+  --line-soft: #362d21;
+
+  --text: #f4efe6;
+  --text-dim: #cfc3ac;
+  --text-mute: #b3a68d;
+
+  --accent: #7dd45e;
+  --accent-soft: rgba(125, 212, 94, 0.16);
+  --accent-ink: #0d1a06;
+  --ok: #6ad46a;
+  --danger: #ef5b4c;
+
+  --font-display: 'Press Start2P', 'JetBrains Mono', monospace;
+  --shadow: 0 5px 0 rgba(0, 0, 0, 0.55);
+  --shadow-soft: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* square everything, crisp pixels */
+html[data-theme='pixel'] *,
+html[data-theme='pixel'] *::before,
+html[data-theme='pixel'] *::after {
+  border-radius: 0 !important;
+  image-rendering: pixelated;
+}
+html[data-theme='pixel'] .map-svg,
+html[data-theme='pixel'] .map-svg * {
+  image-rendering: auto; /* the map stays crisp vector — never pixelate data */
+}
+
+/* ---- textured surfaces (multiply keeps contrast) ---- */
+html[data-theme='pixel'] body {
+  background-color: var(--bg);
+  background-image: url('/textures/pixel/stone.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+}
+html[data-theme='pixel'] .card,
+html[data-theme='pixel'] .sidebar .panel-scroll > section,
+html[data-theme='pixel'] .modal,
+html[data-theme='pixel'] .cmd-panel {
+  background-color: var(--panel);
+  background-image: url('/textures/pixel/stone.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+  border: 2px solid #0a0906;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.06), 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+html[data-theme='pixel'] .topbar,
+html[data-theme='pixel'] .lnav {
+  background-color: #57422b;
+  background-image: url('/textures/pixel/planks.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 3px solid #0a0906;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html[data-theme='pixel'] .tabs {
+  background-color: #3b2f20;
+  background-image: url('/textures/pixel/planks.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+  border-bottom: 3px solid #0a0906;
+}
+html[data-theme='pixel'] .modal__head,
+html[data-theme='pixel'] .cmd-panel__head,
+html[data-theme='pixel'] .ticker {
+  background-color: #241d33;
+  background-image: url('/textures/pixel/obsidian.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+  border-bottom: 3px solid #0a0906;
+}
+html[data-theme='pixel'] .tutorial-card {
+  background-color: var(--panel-2);
+  background-image: url('/textures/pixel/dirt.png');
+  background-size: 32px 32px;
+  background-blend-mode: multiply;
+}
+
+/* ---- hard bevels: the block-UI signature ---- */
+html[data-theme='pixel'] .btn,
+html[data-theme='pixel'] .chip,
+html[data-theme='pixel'] .tab,
+html[data-theme='pixel'] .buy-card,
+html[data-theme='pixel'] .upgrade-card {
+  border: 2px solid #0a0906;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.16), inset -2px -2px 0 rgba(0, 0, 0, 0.42);
+}
+html[data-theme='pixel'] .btn:active:not(:disabled),
+html[data-theme='pixel'] .tab--active {
+  box-shadow: inset -2px -2px 0 rgba(255, 255, 255, 0.12), inset 2px 2px 0 rgba(0, 0, 0, 0.5);
+}
+html[data-theme='pixel'] .input,
+html[data-theme='pixel'] .select,
+html[data-theme='pixel'] textarea {
+  background: #141009;
+  border: 2px solid #0a0906;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.6), inset -1px -1px 0 rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+html[data-theme='pixel'] .input:focus,
+html[data-theme='pixel'] .select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+/* ---- display font where the block vibe matters ---- */
+html[data-theme='pixel'] .brand__name,
+html[data-theme='pixel'] h1,
+html[data-theme='pixel'] h2,
+html[data-theme='pixel'] h3,
+html[data-theme='pixel'] h4,
+html[data-theme='pixel'] .btn,
+html[data-theme='pixel'] .tab,
+html[data-theme='pixel'] .panel-title,
+html[data-theme='pixel'] .modal__title,
+html[data-theme='pixel'] .cmd-panel__head,
+html[data-theme='pixel'] .ticker__label,
+html[data-theme='pixel'] .dossier-head__name {
+  font-family: var(--font-display);
+  letter-spacing: 0;
+  line-height: 1.55;
+}
+html[data-theme='pixel'] .brand__name { font-size: 13px; }
+html[data-theme='pixel'] h1 { font-size: 17px; }
+html[data-theme='pixel'] h2 { font-size: 13px; }
+html[data-theme='pixel'] h3, html[data-theme='pixel'] h4 { font-size: 11px; }
+html[data-theme='pixel'] .btn { font-size: 9px; padding-top: 8px; padding-bottom: 8px; }
+html[data-theme='pixel'] .tab { font-size: 8px; }
+html[data-theme='pixel'] .panel-title { font-size: 9px; }
+html[data-theme='pixel'] .modal__title { font-size: 11px; }
+html[data-theme='pixel'] .cmd-panel__head { font-size: 10px; }
+html[data-theme='pixel'] .ticker__label { font-size: 8px; }
+html[data-theme='pixel'] .dossier-head__name { font-size: 12px; }
+html[data-theme='pixel'] .step-n,
+html[data-theme='pixel'] .brand__sub { font-family: var(--font-display); }
+
+/* ---- chrome bits ---- */
+html[data-theme='pixel'] .progress__track,
+html[data-theme='pixel'] .gbar__track,
+html[data-theme='pixel'] .trade-flow__bar {
+  border: 2px solid #0a0906;
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.5);
+}
+html[data-theme='pixel'] .unit-row:hover,
+html[data-theme='pixel'] .card:hover {
+  transform: none;
+}
+html[data-theme='pixel'] .unit-row {
+  border: 2px solid transparent;
+}
+html[data-theme='pixel'] .unit-row:hover {
+  border-color: var(--accent);
+}
+html[data-theme='pixel'] ::-webkit-scrollbar { width: 14px; height: 14px; }
+html[data-theme='pixel'] ::-webkit-scrollbar-track { background: #141009; }
+html[data-theme='pixel'] ::-webkit-scrollbar-thumb {
+  background: #57422b;
+  border: 3px solid #0a0906;
+}
+html[data-theme='pixel'] .map-wrap {
+  box-shadow: inset 0 0 0 3px #0a0906;
+}
+html[data-theme='pixel'] .layer-ctrl,
+html[data-theme='pixel'] .map-overlay {
+  background: var(--panel);
+  border: 2px solid #0a0906;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.06);
+}

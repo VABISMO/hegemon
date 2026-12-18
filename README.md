@@ -76,6 +76,11 @@ against thirteen real wars** — from the Siege of Tyre (332 BC) to Ukraine (202
   The AI proposes monthly by the same rules — emergent sect/trade blocs included —
   and its proposals wait in the Intel tab for Accept/Decline. The map gets a
   **🤝 My alliances layer** plus partner badges and tooltips.
+- **Two skins** — classic dark "command center" (default) or a **pixel,
+  Minecraft-inspired theme** (Press Start2P type, stone/planks/obsidian tiles generated
+  by `scripts/gen-pixel-textures.mjs`, hard bevels, square everything) — one toggle in
+  the nav/topbar, persisted per browser. The map and its colour-blind-tested palette
+  stay untouched in both skins.
 - **Security** — strict **Content-Security-Policy** on every response (no inline
   scripts, no eval), `Permissions-Policy` denying camera/mic/geo/payment, CSRF +
   origin checks on every mutation, per-actor rate limits, HttpOnly sessions.
@@ -268,7 +273,7 @@ predicted duration lands within ±2.5× of history:
   control test), the monthly exchange, breaking with reparations, shared battle
   reports, the action whitelist and save migration.
 - `test:colors` — 402 checks: every palette pair under simulated protanopia/deuteranopia.
-- `test:e2e` — 59 checks in real Chromium: entry choice, ⚖ balance badge, ⚜ faction picker, valued trade lists, full diplomacy flow (propose → pact → break → locked path), 🤝 map layer + partner badge, mode picker + victory slider,
+- `test:e2e` — 63 checks in real Chromium: theme toggle, entry choice, ⚖ balance badge, ⚜ faction picker, valued trade lists, full diplomacy flow (propose → pact → break → locked path), 🤝 map layer + partner badge, mode picker + victory slider,
   landing, mandatory auth, guided tour, refresh persistence, map, tooltips, recruitment,
   intel, data layers, time controls, attack dialog (missiles + no-scroll). Zero console errors.
 - `test:e2e:mp` — 33 checks across **two isolated browser sessions**: creates a **Battle**

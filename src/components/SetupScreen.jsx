@@ -12,6 +12,7 @@ import GameModeFields from './GameModeFields.jsx'
 import Rankings from './Rankings.jsx'
 import BalanceBadge from './BalanceBadge.jsx'
 import SectCard from './SectCard.jsx'
+import ThemeToggle from '../ui/ThemeToggle.jsx'
 import { FACTIONS, FACTION_TYPES } from '../data/factions.js'
 
 // ------------------------------------------------------------
@@ -506,6 +507,8 @@ export default function SetupScreen({ data, auth, onOpenAuth, onLogout, onStart 
             Play
           </a>
         </div>
+        <div className="lnav__spacer" style={{ flex: 1 }} />
+        <ThemeToggle />
         {auth?.user ? (
           <div className="row" style={{ gap: 6 }}>
             <button className="btn btn--sm" onClick={onOpenAuth}>

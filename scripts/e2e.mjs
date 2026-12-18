@@ -44,6 +44,20 @@ await sleep(800)
 console.log('\n[1] Setup screen')
 check(await page.$('.setup__title'), 'setup screen renders')
 check((await page.$$('[data-entry]')).length === 2, 'entry choice offers Single player + Multiplayer')
+// B-PIXEL: the theme toggle swaps skins without touching structure
+const themeBtn = () =>
+  page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Toggle the pixel theme'))
+check(await themeBtn() !== null, 'theme toggle present')
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Toggle the pixel theme').click())
+await sleep(250)
+check(await page.evaluate(() => document.documentElement.dataset.theme === 'pixel'), 'pixel theme applies (data-theme)')
+check(await page.evaluate(() => {
+  const el = document.querySelector('.btn')
+  return !!el && getComputedStyle(el).borderRadius === '0px'
+}), 'pixel theme squares the UI (radius0)')
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Toggle the pixel theme').click())
+await sleep(250)
+check(await page.evaluate(() => document.documentElement.dataset.theme !== 'pixel'), 'toggle restores the classic theme')
 // the landing asks HOW to play first — pick Single player to reveal the form
 await page.evaluate(() => document.querySelector('[data-entry="sp"]').click())
 await sleep(700)
