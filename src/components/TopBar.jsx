@@ -6,6 +6,7 @@ import { VICTORY_SHARE } from '../game/config.js'
 import { totalsFromState, strengthPct } from '../game/sides.js'
 import { territoryCounts } from '../game/engine.js'
 import { inviteUrl } from '../mp/api.js'
+import ThemeToggle from '../ui/ThemeToggle.jsx'
 
 export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLogout, mp }) {
   const [invite, setInvite] = useState(false)
@@ -103,6 +104,7 @@ export default function TopBar({ game, human, ui, setUi, auth, onOpenAuth, onLog
 
       {auth?.user ? (
         <>
+          <ThemeToggle />
           <button className="btn account-chip" onClick={onOpenAuth} title="Your account">
             <Icon name="users" size={15} />
             <span className="account-name">{auth.user.name}</span>
