@@ -69,13 +69,18 @@ const WB_ALIAS = {
  * @param {number} tries attempts before giving up (optional, defaults to 3)
  * @returns {Promise<Array>} the `data` array of the World Bank JSON payload (throws the last error if every attempt fails)
  */
-export async function fetchWB(pathname, tries = 3) {
+export async function fetchWB(pathname, tries = 3, deadline = 0) {
   let lastErr
   for (let attempt = 0; attempt < tries; attempt++) {
+    // hard budget: a blackholed upstream must never hang the sync
+    // (61 requests × 3 tries × long timeouts = a30-minute CI job once)
+    if (deadline && Date.now() > deadline) {
+      throw lastErr || new Error(`World Bank sync budget exceeded for ${pathname}`)
+    }
     try {
       const res = await fetch(`${WB_BASE}${pathname}`, {
         headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(20000),
       })
       if (!res.ok) throw new Error(`World Bank HTTP ${res.status} for ${pathname}`)
       const json = await res.json()
@@ -95,9 +100,9 @@ export async function fetchWB(pathname, tries = 3) {
  * @param {Array<string>} log progress and warning messages are appended here
  * @returns {Promise<Array<object>>} partial documents with the newest value per field, full year histories and `_sources` provenance
  */
-export async function syncWorldBank(countries, log) {
+export async function syncWorldBank(countries, log, deadline = 0) {
   // 1. WB country catalogue -> name/iso3 lookup
-  const catalogue = await fetchWB('/country?format=json&per_page=400')
+  const catalogue = await fetchWB('/country?format=json&per_page=400', 3, deadline)
   const byWbName = {}
   const byIso3 = {}
   for (const c of catalogue) {
@@ -135,7 +140,9 @@ export async function syncWorldBank(countries, log) {
       const batch = isos.slice(i, i + 40)
       try {
         const rows = await fetchWB(
-          `/country/${batch.join(';')}/indicator/${ind.code}?format=json&date=2019:2026&per_page=20000`
+          `/country/${batch.join(';')}/indicator/${ind.code}?format=json&date=2019:2026&per_page=20000`,
+          3,
+          deadline
         )
         for (const row of rows) {
           const our = isoToOur[row.countryiso3code]
@@ -208,7 +215,10 @@ export async function runSync({ verbose = true } = {}) {
 
   let liveOk = false
   try {
-    const docs = await syncWorldBank(countries, log)
+    // hard budget for the WHOLE upstream pull (default60s, env-tunable):
+    // the sync degrades to "keep previous values" instead of hanging
+    const deadline = Date.now() + Number(process.env.SYNC_BUDGET_MS || 60000)
+    const docs = await syncWorldBank(countries, log, deadline)
     await upsertCountries(docs)
     liveOk = true
     log.push(`live data merged: ${docs.length} territories updated`)
